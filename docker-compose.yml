@@ -1,15 +1,107 @@
+x-laravel-environment: &laravel-environment
+  APP_NAME: ${APP_NAME:-AppNova}
+  APP_ENV: production
+  APP_KEY: ${APP_KEY:-}
+  APP_DEBUG: "false"
+  APP_URL: ${APP_URL:-http://${SERVER_HOST:-localhost}:${LARAVEL_PORT:-8000}}
+  APP_LOCALE: es
+  APP_FALLBACK_LOCALE: es
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: ${LOG_LEVEL:-warning}
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_PORT: 5432
+  DB_DATABASE: ${DB_DATABASE:-app_nova}
+  DB_USERNAME: ${DB_USERNAME:-app_nova}
+  DB_PASSWORD: ${DB_PASSWORD:-app_nova}
+  DB_APPLICATION_ROLE: ${DB_APPLICATION_ROLE:-}
+  SESSION_DRIVER: database
+  SESSION_DOMAIN: ${SESSION_DOMAIN:-null}
+  SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
+  SESSION_SAME_SITE: lax
+  FRONTEND_URLS: ${FRONTEND_URLS:-http://${SERVER_HOST:-localhost}:${VUE_PORT:-8080}}
+  SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-${SERVER_HOST:-localhost}:${VUE_PORT:-8080},${SERVER_HOST:-localhost}:${LARAVEL_PORT:-8000}}
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  MAIL_MAILER: log
+  ADMIN_NAME: ${ADMIN_NAME:-}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+
 services:
+  nginx:
+    build:
+      context: .
+      target: nginx
+      args:
+        VITE_APP_NAME: ${APP_NAME:-AppNova}
+        VITE_API_URL: ${VITE_API_URL:-http://${SERVER_HOST:-localhost}:${LARAVEL_PORT:-8000}}
+    restart: unless-stopped
+    ports:
+      - "${VUE_PORT:-8080}:80"
+      - "${LARAVEL_PORT:-8000}:81"
+    volumes:
+      - laravel_storage:/var/www/html/storage:ro
+    depends_on:
+      php:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ && wget -q -O /dev/null http://127.0.0.1:81/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  php:
+    build:
+      context: .
+      target: php
+      args:
+        VITE_APP_NAME: ${APP_NAME:-AppNova}
+    restart: unless-stopped
+    environment: *laravel-environment
+    volumes:
+      - laravel_storage:/var/www/html/storage
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  migrate:
+    build:
+      context: .
+      target: php
+      args:
+        VITE_APP_NAME: ${APP_NAME:-AppNova}
+    restart: "no"
+    environment: *laravel-environment
+    command: ["php", "artisan", "migrate", "--seed", "--force", "--no-interaction"]
+    depends_on:
+      db:
+        condition: service_healthy
+
   db:
     image: postgres:18-alpine
-    container_name: app_nova_pgsql
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: app_nova
-      POSTGRES_USER: app_nova
-      POSTGRES_PASSWORD: app_nova
+      POSTGRES_DB: ${DB_DATABASE:-app_nova}
+      POSTGRES_USER: ${DB_USERNAME:-app_nova}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-app_nova}
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   postgres_data:
+  laravel_storage:
