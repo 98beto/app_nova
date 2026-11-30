@@ -11,7 +11,7 @@ class PublishApplicationRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->role === UserRole::Developer;
+        return in_array($this->user()?->role, [UserRole::Developer, UserRole::Admin], true);
     }
 
     /** @return array<string, list<mixed>> */

@@ -19,7 +19,7 @@ test('library web and API paginate only the authenticated users installs for bot
         ->assertJsonPath('library.data.11.id', $downloads->first()->id)
         ->assertJsonPath('library.data.0.application.installed', true)
         ->assertJsonPath('library.meta', ['current_page' => 1, 'last_page' => 2, 'per_page' => 12, 'total' => 13])
-        ->assertJsonPath('summary', ['downloads_count' => 13])
+        ->assertJsonPath('summary', ['downloads_count' => 13, 'total_spent' => '0.00'])
         ->assertJsonMissingPath('profile')->assertJsonMissingPath('reviews');
     $second = $this->getJson($url.'&library_page=2')->assertOk()
         ->assertJsonCount(1, 'library.data')->assertJsonPath('library.data.0.id', $oldest->id)
@@ -58,7 +58,7 @@ test('profile keeps reviews and counts without fetching installed applications o
 
 test('empty library returns an isolated empty bundle', function () {
     $this->actingAs(User::factory()->create())->getJson('/api/v1/library')->assertOk()
-        ->assertExactJson(['library' => ['data' => [], 'meta' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 12, 'total' => 0]], 'summary' => ['downloads_count' => 0]]);
+        ->assertExactJson(['library' => ['data' => [], 'meta' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 12, 'total' => 0]], 'summary' => ['downloads_count' => 0, 'total_spent' => '0.00']]);
 });
 
 test('library requires authentication on web and API', function () {

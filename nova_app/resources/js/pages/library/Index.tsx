@@ -9,6 +9,7 @@ import {
     date,
     number,
 } from '@/components/StoreUI';
+import { money } from '@/components/PanelUI';
 import { store } from '@/routes';
 import { show } from '@/routes/store';
 import type { LibraryBundle } from '@/types/store';
@@ -17,7 +18,7 @@ export default function Index({ library, summary }: LibraryBundle) {
     return (
         <StoreLayout
             title="Mi biblioteca"
-            subtitle={`${number(summary.downloads_count)} aplicaciones en tu biblioteca`}
+            subtitle={`${number(summary.downloads_count)} aplicaciones en tu biblioteca · ${money(summary.total_spent)} gastados`}
             active="library"
         >
             <Section
@@ -48,12 +49,16 @@ export default function Index({ library, summary }: LibraryBundle) {
                                                 <h3>{item.application.name}</h3>
                                             </Link>
                                             <p className="store-muted">
-                                                Instalada ·{' '}
-                                                {date(item.downloaded_at)}
+                                                {item.is_purchase
+                                                    ? `Compra · ${money(item.price_paid)}`
+                                                    : 'Descarga · Gratis'}{' '}
+                                                · {date(item.downloaded_at)}
                                             </p>
                                         </div>
                                         <span className="store-badge store-status-approved">
-                                            INSTALADA
+                                            {item.is_purchase
+                                                ? 'COMPRADA'
+                                                : 'INSTALADA'}
                                         </span>
                                         <Link
                                             href={`${show.url(item.application.id)}#reviews`}

@@ -7,10 +7,22 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
-/** @property Carbon $downloaded_at */
-#[Fillable(['user_id', 'application_id', 'downloaded_at'])]
+/**
+ * @property int $id
+ * @property int $user_id
+ * @property int $application_id
+ * @property int|null $payment_id
+ * @property Carbon $downloaded_at
+ * @property numeric-string $price_paid
+ * @property numeric-string $store_commission
+ * @property numeric-string $developer_net
+ * @property-read Application $application
+ * @property-read Payment|null $payment
+ */
+#[Fillable(['user_id', 'application_id', 'payment_id', 'downloaded_at', 'price_paid', 'store_commission', 'developer_net'])]
 class Download extends Model
 {
     /** @use HasFactory<DownloadFactory> */
@@ -20,6 +32,24 @@ class Download extends Model
     public function application(): BelongsTo
     {
         return $this->belongsTo(Application::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<Payment, $this> */
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class);
+    }
+
+    /** @return HasOne<DeveloperEarning, $this> */
+    public function earning(): HasOne
+    {
+        return $this->hasOne(DeveloperEarning::class);
     }
 
     protected function casts(): array

@@ -15,7 +15,7 @@ class InstallApplication
         return DB::transaction(function () use ($user, $application): Download {
             $application = Application::query()->visible()->whereKey($application->id)->lockForUpdate()->firstOrFail();
             if ((float) $application->price !== 0.0) {
-                throw ValidationException::withMessages(['application' => 'Las instalaciones de pago aún no están disponibles.']);
+                throw ValidationException::withMessages(['application' => 'Esta aplicación es de pago. Cómprala con PayPal para añadirla a tu biblioteca.']);
             }
             if ($user->birth_date->diffInYears(today(), false) < $application->minimum_age) {
                 throw ValidationException::withMessages(['application' => 'No cumples la edad mínima de esta aplicación.']);

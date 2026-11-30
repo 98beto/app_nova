@@ -1,0 +1,358 @@
+/* Shared by the Inertia (React) and standalone Vue frontends. Keep both copies identical. */
+.store-shell .store-publication fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+.store-shell .store-stats-three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.store-shell .store-stat-trend {
+    float: right;
+    color: #09a471;
+    font-size: 11px;
+    font-weight: 600;
+}
+.store-shell .store-amber {
+    background: #fff4db;
+    color: #d89619;
+}
+.store-shell .store-count-card strong {
+    margin-top: 0;
+}
+.store-shell .store-count-card .store-badge {
+    margin-top: 8px;
+}
+.store-shell .store-two-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+    gap: 18px;
+    align-items: start;
+    margin-bottom: 34px;
+}
+.store-shell .store-panel h2 {
+    margin: 0 0 12px;
+    font-size: 20px;
+    letter-spacing: -0.4px;
+}
+.store-shell .store-panel-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.store-shell .store-panel-heading h2 {
+    margin: 0;
+}
+.store-shell .store-panel-heading span {
+    color: var(--store-blue);
+    font-size: 12px;
+    font-weight: 600;
+}
+.store-shell .store-chart {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: 18px;
+    height: 150px;
+    padding-top: 10px;
+}
+.store-shell .store-chart-bar {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    justify-items: center;
+    height: 100%;
+    gap: 8px;
+    color: #91a0b7;
+    font-size: 10px;
+}
+.store-shell .store-chart-bar span {
+    align-self: end;
+    width: min(32px, 100%);
+    min-height: 4px;
+    border-radius: 6px;
+    background: #eaf0ff;
+}
+.store-shell .store-chart-bar-active span {
+    background: var(--store-blue);
+}
+.store-shell .store-chart-bar small {
+    white-space: nowrap;
+}
+.store-shell .store-donuts {
+    display: flex;
+    justify-content: space-around;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.store-shell .store-donut {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    color: var(--store-muted);
+    font-size: 12px;
+}
+.store-shell .store-donut svg {
+    width: 96px;
+    height: 96px;
+    transform: rotate(-90deg);
+}
+.store-shell .store-donut-value {
+    position: relative;
+    display: grid;
+    place-items: center;
+}
+.store-shell .store-donut-value strong {
+    position: absolute;
+    color: var(--store-ink);
+    font-size: 17px;
+}
+.store-shell .store-dark-card {
+    border-radius: 16px;
+    background: #111c33;
+    color: #fff;
+    padding: 20px;
+}
+.store-shell .store-dark-card h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+}
+.store-shell .store-dark-card dl {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    font-size: 12px;
+}
+.store-shell .store-dark-card dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+.store-shell .store-dark-card dt {
+    color: #aeb9cf;
+}
+.store-shell .store-dark-card dd {
+    margin: 0;
+    font-weight: 700;
+}
+.store-shell .store-dark-card .store-net {
+    color: #3ee39b;
+}
+.store-shell .store-dark-card p {
+    margin: 14px 0 0;
+    color: #aeb9cf;
+    font-size: 11px;
+}
+.store-shell .store-ranking {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.store-shell .store-ranking li > a,
+.store-shell .store-ranking li > div {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+}
+.store-shell .store-ranking .store-app-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+}
+.store-shell .store-rank {
+    width: 22px;
+    color: var(--store-blue);
+    font-weight: 700;
+}
+.store-shell .store-ranking-name {
+    flex: 1;
+    min-width: 0;
+}
+.store-shell .store-ranking-name strong,
+.store-shell .store-ranking-name small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.store-shell .store-ranking-name small {
+    color: var(--store-muted);
+    font-size: 11px;
+}
+.store-shell .store-ranking-value {
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.store-shell .store-state-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin-bottom: 34px;
+}
+.store-shell .store-state-card {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-height: 96px;
+    font-size: 12px;
+    color: var(--store-muted);
+}
+.store-shell .store-state-card-current {
+    border-color: #f2c35b;
+    background: #fffaf0;
+}
+.store-shell .store-state-card-done {
+    border-color: #9fe0c4;
+}
+.store-shell .store-state-card-error {
+    border-color: #f5b5c3;
+    background: #fff7f9;
+}
+.store-shell .store-paypal-card {
+    display: grid;
+    gap: 12px;
+}
+.store-shell .store-paypal-card header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.store-shell .store-paypal-card header strong {
+    font-size: 17px;
+}
+.store-shell .store-paypal-amount {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -0.8px;
+}
+.store-shell .store-paypal-buttons {
+    min-height: 48px;
+}
+.store-shell .store-checkout {
+    margin: 0 0 24px;
+}
+.store-shell .store-checkout h3 {
+    margin: 0 0 4px;
+}
+.store-shell .store-definition {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 14px 0;
+    font-size: 12px;
+}
+.store-shell .store-definition dt {
+    color: var(--store-muted);
+    font-size: 11px;
+}
+.store-shell .store-definition dd {
+    margin: 2px 0 0;
+    font-weight: 600;
+}
+.store-shell .store-decision {
+    display: grid;
+    gap: 12px;
+}
+.store-shell .store-decision textarea {
+    min-height: 96px;
+}
+.store-shell .store-button-success {
+    background: #12a46d;
+    border-color: #12a46d;
+}
+.store-shell .store-button-danger {
+    background: #e04b63;
+    border-color: #e04b63;
+}
+.store-shell .store-decision-note {
+    border-radius: 12px;
+    background: #fff0f3;
+    color: #b7324c;
+    padding: 12px;
+    font-size: 12px;
+}
+.store-shell .store-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+.store-shell .store-user-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+}
+.store-shell .store-user-row .store-ranking-name {
+    flex: 1;
+}
+.store-shell .store-user-role {
+    width: 110px;
+    color: var(--store-muted);
+    font-size: 12px;
+}
+.store-shell .store-status-active,
+.store-shell .store-status-completed {
+    background: #e4f7ef;
+    color: #09a471;
+}
+.store-shell .store-status-suspended,
+.store-shell .store-status-denied,
+.store-shell .store-status-failed {
+    color: #d54865;
+    background: #fff0f3;
+}
+.store-shell .store-status-created,
+.store-shell .store-status-pending {
+    background: #fff4db;
+    color: #d89619;
+}
+.store-shell .store-segments {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    margin-bottom: 34px;
+}
+.store-shell .store-segment h3 {
+    margin: 0;
+    font-size: 15px;
+}
+.store-shell .store-segment > p {
+    margin: 2px 0 12px;
+    color: var(--store-muted);
+    font-size: 11px;
+}
+.store-shell .store-segment .store-ranking li > a {
+    padding: 6px 0;
+}
+.store-shell .store-cycle-reason {
+    color: #d54865;
+}
+@media (max-width: 1180px) {
+    .store-shell .store-two-col {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .store-shell .store-definition {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 760px) {
+    .store-shell .store-stats-three {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .store-shell .store-chart {
+        gap: 8px;
+    }
+    .store-shell .store-user-role {
+        display: none;
+    }
+}

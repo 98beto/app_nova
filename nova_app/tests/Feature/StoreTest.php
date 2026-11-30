@@ -34,35 +34,52 @@ function publicationPayload(): array
     ];
 }
 
-test('publishes immediately for a pending developer with five persisted images', function () {
+test('an activated developer submits an application for review with five persisted images', function () {
     Storage::fake('public');
-    $developer = DeveloperProfile::factory()->create();
+    $developer = DeveloperProfile::factory()->paid()->create();
 
     $response = $this->actingAs($developer->user)->postJson('/api/v1/developer/applications', publicationPayload());
 
-    $response->assertCreated()->assertJsonPath('application.status', 'approved')->assertJsonCount(4, 'application.screenshots');
+    $response->assertCreated()->assertJsonPath('application.status', 'pending_review')
+        ->assertJsonPath('application.published_at', null)->assertJsonCount(4, 'application.screenshots')
+        ->assertJsonPath('editable', true);
     $application = Application::query()->firstOrFail();
-    expect($application->published_at)->not->toBeNull();
-    expect($developer->fresh()->payment_status->value)->toBe('pending');
+    expect($application->submitted_at)->not->toBeNull();
     Storage::disk('public')->assertExists($application->icon_path);
     foreach ($application->screenshots as $screenshot) {
         Storage::disk('public')->assertExists($screenshot->image_path);
     }
-    $this->getJson('/api/v1/applications')->assertJsonPath('applications.data.0.id', $application->id);
+    $this->getJson('/api/v1/applications')->assertJsonCount(0, 'applications.data');
+    $this->getJson("/api/v1/applications/{$application->id}")->assertNotFound();
 });
 
-test('web publication redirects to the immediately published paid app without enabling paid installs', function () {
+test('a developer without the activation payment cannot publish', function (string $state) {
     Storage::fake('public');
-    $developer = DeveloperProfile::factory()->create();
+    $developer = DeveloperProfile::factory()->{$state}()->create();
+
+    $this->actingAs($developer->user)->postJson('/api/v1/developer/applications', publicationPayload())
+        ->assertUnprocessable()->assertJsonValidationErrors('activation');
+    $this->assertDatabaseCount('applications', 0);
+    Storage::disk('public')->assertDirectoryEmpty('applications');
+})->with(['pending', 'failed', 'refunded']);
+
+test('web publication redirects to the developer detail of the submitted paid app', function () {
+    Storage::fake('public');
+    $developer = DeveloperProfile::factory()->paid()->create();
     $payload = publicationPayload();
     $payload['price'] = '3.50';
     $response = $this->actingAs($developer->user)->post(route('developer.applications.store'), $payload);
     $application = Application::query()->firstOrFail();
-    $response->assertRedirect(route('store.show', $application));
-    $this->assertDatabaseHas('applications', ['id' => $application->id, 'status' => 'approved', 'price' => 3.50]);
+    $response->assertRedirect(route('developer.applications.show', $application));
+    $this->assertDatabaseHas('applications', ['id' => $application->id, 'status' => 'pending_review', 'price' => 3.50, 'published_at' => null]);
     Storage::disk('public')->assertCount('applications/icons', 1);
     Storage::disk('public')->assertCount('applications/screenshots', 4);
-    $this->postJson("/api/v1/applications/{$application->id}/downloads")->assertUnprocessable()->assertJsonValidationErrors('application');
+});
+
+test('paid applications cannot be installed through the free download endpoint', function () {
+    $application = Application::factory()->published()->create(['price' => '3.50']);
+    $this->actingAs(User::factory()->create())->postJson("/api/v1/applications/{$application->id}/downloads")
+        ->assertUnprocessable()->assertJsonValidationErrors('application');
     $this->assertDatabaseCount('downloads', 0);
 });
 
@@ -321,14 +338,14 @@ test('an enclosing rollback removes a successfully staged avatar and preserves t
 
 test('an enclosing rollback removes all five images after successful nested publication', function () {
     Storage::fake('public');
-    $developer = DeveloperProfile::factory()->create();
+    $developer = DeveloperProfile::factory()->paid()->create();
     $payload = publicationPayload();
     $existingPath = UploadedFile::fake()->image('existing.png')->store('applications/icons', 'public');
 
     expect(function () use ($developer, $payload): void {
         DB::transaction(function () use ($developer, $payload): void {
             $application = app(PublishApplication::class)($developer->user, $payload);
-            $this->assertDatabaseHas('applications', ['id' => $application->id, 'status' => 'approved']);
+            $this->assertDatabaseHas('applications', ['id' => $application->id, 'status' => 'pending_review']);
             Storage::disk('public')->assertExists($application->icon_path);
             Storage::disk('public')->assertCount('applications/screenshots', 4);
             throw new RuntimeException('Rollback enclosing publication transaction');
@@ -344,7 +361,7 @@ test('an enclosing rollback removes all five images after successful nested publ
 
 test('failed publication removes staged images when its category becomes unavailable', function () {
     Storage::fake('public');
-    $developer = DeveloperProfile::factory()->create();
+    $developer = DeveloperProfile::factory()->paid()->create();
     $payload = publicationPayload();
     Category::query()->whereKey($payload['category_id'])->update(['is_active' => false]);
     $existingPath = UploadedFile::fake()->image('existing.png')->store('applications/icons', 'public');

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -32,6 +33,23 @@ class DeveloperProfile extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return HasMany<Application, $this> */
+    public function applications(): HasMany
+    {
+        return $this->hasMany(Application::class, 'developer_id');
+    }
+
+    /** @return HasMany<DeveloperEarning, $this> */
+    public function earnings(): HasMany
+    {
+        return $this->hasMany(DeveloperEarning::class, 'developer_id');
+    }
+
+    public function isActivated(): bool
+    {
+        return $this->payment_status === DeveloperPaymentStatus::Paid && $this->activated_at !== null;
     }
 
     /**

@@ -1,4 +1,4 @@
-import { Link, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import {
     AppGrid,
@@ -15,7 +15,10 @@ import {
     rating,
     useStoreFeedback,
 } from '@/components/StoreUI';
+import { PayPalCheckout, money } from '@/components/PanelUI';
 import { login, store } from '@/routes';
+import { capture } from '@/routes/payments';
+import { start as startPurchase } from '@/routes/purchases';
 import { store as installRoute } from '@/routes/downloads';
 import { like, update } from '@/routes/reviews';
 import type { Auth } from '@/types/auth';
@@ -63,6 +66,7 @@ export default function Show({
     own_review,
     similar,
     same_developer,
+    paypal,
 }: ApplicationDetailBundle) {
     const user = usePage<{ auth: Auth }>().props.auth.user;
     const canInteract =
@@ -76,6 +80,8 @@ export default function Show({
     const feedback = useStoreFeedback();
     const [simulating, setSimulating] = useState(false);
     const [reviewSaved, setReviewSaved] = useState(false);
+    const [buying, setBuying] = useState(false);
+    const [purchased, setPurchased] = useState(false);
     useEffect(() => {
         if (!simulating) return;
         const timeout = window.setTimeout(() => {
@@ -103,10 +109,34 @@ export default function Show({
                         <StoreIcon name="check" />
                         Instalada
                     </button>
-                ) : !application.is_free ? (
-                    <button className="store-button" disabled>
-                        Compras próximamente
+                ) : !application.is_free && canInteract ? (
+                    <button
+                        className="store-button"
+                        aria-expanded={buying}
+                        onClick={() => {
+                            setPurchased(false);
+                            setBuying((value) => !value);
+                        }}
+                    >
+                        <StoreIcon name="card" />
+                        {buying
+                            ? 'Cancelar compra'
+                            : `Comprar · ${money(application.price)}`}
                     </button>
+                ) : !application.is_free && !user ? (
+                    <>
+                        <Link
+                            href={login()}
+                            as="button"
+                            className="store-button"
+                        >
+                            <StoreIcon name="card" />
+                            Comprar · {money(application.price)}
+                        </Link>
+                        <span className="store-muted store-small">
+                            Inicia sesión para comprar
+                        </span>
+                    </>
                 ) : canInteract ? (
                     <button
                         className="store-button"
@@ -144,6 +174,34 @@ export default function Show({
                     </>
                 )}
             </ApplicationPresentation>
+            {buying && !application.installed && (
+                <section className="store-panel store-checkout">
+                    <h3>Comprar {application.name}</h3>
+                    <p className="store-muted store-small">
+                        Total: {money(application.price)} {paypal.currency}. Al
+                        confirmar el pago la aplicación se añadirá a tu
+                        biblioteca.
+                    </p>
+                    <PayPalCheckout
+                        config={paypal}
+                        startUrl={startPurchase.url(application.id)}
+                        captureUrl={(id) => capture.url(id)}
+                        onCaptured={() =>
+                            router.reload({
+                                onFinish: () => {
+                                    setBuying(false);
+                                    setPurchased(true);
+                                },
+                            })
+                        }
+                    />
+                </section>
+            )}
+            {purchased && (
+                <Notice>
+                    Pago exitoso. {application.name} se añadió a tu biblioteca.
+                </Notice>
+            )}
             {installing && (
                 <div className="store-install-progress" role="status">
                     <span>Preparando instalación · progreso simulado</span>

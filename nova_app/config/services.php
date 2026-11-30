@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'paypal' => [
+        'environment' => env('PAYPAL_ENV', 'sandbox'),
+        'client_id' => env('PAYPAL_CLIENT_ID'),
+        'client_secret' => env('PAYPAL_CLIENT_SECRET'),
+        'currency' => strtoupper((string) env('PAYPAL_CURRENCY', 'USD')),
+        'developer_fee' => env('PAYPAL_DEVELOPER_FEE', '25.00'),
+    ],
+
 ];

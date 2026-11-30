@@ -32,6 +32,17 @@ class ApplicationResource extends JsonResource
             'reviews_count' => (int) $this->reviews_count,
             'average_rating' => $this->reviews_avg_rating === null ? null : round((float) $this->reviews_avg_rating, 2),
             'installed' => (bool) $this->installed,
+            'rejection_reason' => $this->rejection_reason,
+            'submitted_at' => $this->submitted_at?->toISOString(),
+            'reviewed_at' => $this->reviewed_at?->toISOString(),
+            'gross_revenue' => $this->when(
+                array_key_exists('gross_revenue', $this->resource->getAttributes()),
+                fn (): string => number_format((float) $this->resource->getAttribute('gross_revenue'), 2, '.', ''),
+            ),
+            'net_revenue' => $this->when(
+                array_key_exists('net_revenue', $this->resource->getAttributes()),
+                fn (): string => number_format((float) $this->resource->getAttribute('net_revenue'), 2, '.', ''),
+            ),
         ];
     }
 }

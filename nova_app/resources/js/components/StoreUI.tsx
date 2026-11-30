@@ -2,10 +2,12 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { login, logout, store } from '@/routes';
-import { dashboard } from '@/routes/developer';
+import admin from '@/routes/admin';
+import { account, dashboard } from '@/routes/developer';
 import { create } from '@/routes/developer/applications';
 import { index as libraryIndex } from '@/routes/library';
 import { show as profileShow } from '@/routes/profile';
+import { index as purchasesIndex } from '@/routes/purchases';
 import { show as applicationShow } from '@/routes/store';
 import type { Auth } from '@/types/auth';
 import type { PageMeta, StoreApplication, StoreReview } from '@/types/store';
@@ -32,6 +34,14 @@ export function StoreIcon({
         image: 'M3 3h18v18H3z m0 13 5-5 5 5 3-3 5 5 M8 7h.01',
         spark: 'm12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z',
         chart: 'M3 3v18h18 M7 16v-4 m5 4V8 m5 8V5',
+        card: 'M3 5h18v14H3z M3 10h18 M7 15h3',
+        users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
+        clock: 'M12 7v5l3 3 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+        close: 'M6 6l12 12 M18 6 6 18',
+        dollar: 'M12 2v20 M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+        edit: 'M4 20h4L20 8l-4-4L4 16z M14 6l4 4',
+        send: 'm22 2-7 20-4-9-9-4Z M22 2 11 13',
+        shield: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z m-3 9 2 2 4-4',
     };
     return (
         <svg
@@ -103,72 +113,66 @@ export function StoreLayout({
         url,
     } = usePage<{ auth: Auth }>();
     const user = auth.user;
+    const adminArea = user?.role === 'admin';
     const developerArea =
         url.startsWith('/developer') ||
         (user?.role === 'developer' &&
-            (url.startsWith('/profile') || url.startsWith('/library')));
+            ['/profile', '/library', '/purchases'].some((path) =>
+                url.startsWith(path),
+            ));
     const feedback = useStoreFeedback();
-    const links = developerArea
+    const link = (
+        key: string,
+        label: string,
+        icon: string,
+        href: string,
+        selected = active === key,
+    ) => ({ key, label, icon, href, selected });
+    const personalLinks = [
+        link('library', 'Biblioteca', 'download', libraryIndex.url()),
+        link('purchases', 'Compras', 'card', purchasesIndex.url()),
+        link('profile', 'Mi cuenta', 'user', profileShow.url()),
+    ];
+    const links = adminArea
         ? [
-              {
-                  key: 'developer',
-                  label: 'Dashboard',
-                  icon: 'chart',
-                  href: dashboard.url(),
-                  selected: active === 'developer' || active === 'applications',
-              },
-              {
-                  key: 'publish',
-                  label: 'Publicar app',
-                  icon: 'plus',
-                  href: create.url(),
-                  selected: active === 'publish',
-              },
-              {
-                  key: 'library',
-                  label: 'Biblioteca',
-                  icon: 'download',
-                  href: libraryIndex.url(),
-                  selected: active === 'library',
-              },
-              {
-                  key: 'profile',
-                  label: 'Mi cuenta',
-                  icon: 'user',
-                  href: profileShow.url(),
-                  selected: active === 'profile',
-              },
+              link('admin', 'Resumen', 'home', admin.dashboard.url()),
+              link(
+                  'admin-applications',
+                  'Aplicaciones',
+                  'grid',
+                  admin.applications.index.url(),
+              ),
+              link('admin-users', 'Usuarios', 'users', admin.users.index.url()),
+              link(
+                  'admin-analytics',
+                  'Analítica',
+                  'chart',
+                  admin.analytics.url(),
+              ),
           ]
-        : [
-              {
-                  key: 'home',
-                  label: 'Inicio',
-                  icon: 'home',
-                  href: store.url(),
-                  selected: active === 'home',
-              },
-              {
-                  key: 'explore',
-                  label: 'Explorar',
-                  icon: 'grid',
-                  href: store.url({ query: { sort: 'trending' } }),
-                  selected: active === 'explore',
-              },
-              {
-                  key: 'library',
-                  label: 'Biblioteca',
-                  icon: 'download',
-                  href: libraryIndex.url(),
-                  selected: active === 'library',
-              },
-              {
-                  key: 'profile',
-                  label: 'Mi cuenta',
-                  icon: 'user',
-                  href: profileShow.url(),
-                  selected: active === 'profile',
-              },
-          ];
+        : developerArea
+          ? [
+                link(
+                    'developer',
+                    'Resumen',
+                    'chart',
+                    dashboard.url(),
+                    active === 'developer' || active === 'applications',
+                ),
+                link('publish', 'Publicar app', 'plus', create.url()),
+                link('account', 'Suscripción', 'shield', account.url()),
+                ...personalLinks,
+            ]
+          : [
+                link('home', 'Inicio', 'home', store.url()),
+                link(
+                    'explore',
+                    'Explorar',
+                    'grid',
+                    store.url({ query: { sort: 'trending' } }),
+                ),
+                ...personalLinks,
+            ];
     const switchRoute = developerArea ? store() : dashboard();
     return (
         <div className="store-shell">
@@ -190,9 +194,11 @@ export function StoreLayout({
                     </span>
                 </Link>
                 <p className="store-nav-caption">
-                    {developerArea
-                        ? 'ESPACIO DE DESARROLLADOR'
-                        : 'DESCUBRE TU PRÓXIMA APP'}
+                    {adminArea
+                        ? 'ADMINISTRACIÓN'
+                        : developerArea
+                          ? 'ESPACIO DE DESARROLLADOR'
+                          : 'DESCUBRE TU PRÓXIMA APP'}
                 </p>
                 <nav className="store-nav" aria-label="Navegación principal">
                     {links.map((link) => (
@@ -207,6 +213,13 @@ export function StoreLayout({
                         </Link>
                     ))}
                 </nav>
+                {adminArea && (
+                    <Link href={store()} className="store-switch">
+                        <StoreIcon name="grid" />
+                        Ver la tienda
+                        <StoreIcon name="arrow" />
+                    </Link>
+                )}
                 {user?.role === 'developer' && (
                     <Link href={switchRoute} className="store-switch">
                         <StoreIcon name={developerArea ? 'grid' : 'chart'} />
@@ -220,7 +233,11 @@ export function StoreLayout({
                     {user ? (
                         <>
                             <Link
-                                href={profileShow()}
+                                href={
+                                    adminArea
+                                        ? admin.dashboard()
+                                        : profileShow()
+                                }
                                 className="store-identity"
                             >
                                 <Avatar
@@ -259,9 +276,11 @@ export function StoreLayout({
                 <header className="store-header">
                     <div>
                         <p className="store-eyebrow">
-                            {developerArea
-                                ? 'CREA. COMPARTE. INSPIRA.'
-                                : 'UN MUNDO DE POSIBILIDADES'}
+                            {adminArea
+                                ? 'SISTEMA APPNOVA'
+                                : developerArea
+                                  ? 'CREA. COMPARTE. INSPIRA.'
+                                  : 'UN MUNDO DE POSIBILIDADES'}
                         </p>
                         <h1>{title}</h1>
                         {subtitle && <p className="store-muted">{subtitle}</p>}
@@ -277,7 +296,11 @@ export function StoreLayout({
                         )}
                         {user ? (
                             <Link
-                                href={profileShow()}
+                                href={
+                                    adminArea
+                                        ? admin.dashboard()
+                                        : profileShow()
+                                }
                                 aria-label={`Perfil de ${user.name}`}
                             >
                                 <Avatar

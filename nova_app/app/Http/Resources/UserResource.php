@@ -34,6 +34,7 @@ class UserResource extends JsonResource
                     'company_name' => $this->developerProfile?->company_name,
                     'payment_status' => $this->developerProfile?->payment_status->value,
                     'activated_at' => $this->developerProfile?->activated_at?->toISOString(),
+                    'is_activated' => $this->developerProfile?->isActivated() ?? false,
                 ],
             ),
         ];

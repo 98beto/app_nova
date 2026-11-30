@@ -51,6 +51,12 @@ class HandleInertiaRequests extends Middleware
                     'birth_date' => $request->user()->birth_date->toDateString(),
                     'role' => $request->user()->role->value,
                     'status' => $request->user()->status->value,
+                    'developer_profile' => $request->user()->developerProfile === null || $request->user()->role->value !== 'developer' ? null : [
+                        'company_name' => $request->user()->developerProfile->company_name,
+                        'payment_status' => $request->user()->developerProfile->payment_status->value,
+                        'activated_at' => $request->user()->developerProfile->activated_at?->toISOString(),
+                        'is_activated' => $request->user()->developerProfile->isActivated(),
+                    ],
                 ],
             ],
         ];

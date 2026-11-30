@@ -2,15 +2,22 @@
 
 namespace Database\Seeders;
 
+use App\Actions\CapturePayment;
+use App\Enums\DeveloperPaymentStatus;
+use App\Enums\EarningStatus;
+use App\Enums\PaymentPurpose;
+use App\Enums\PaymentStatus;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Application;
 use App\Models\Category;
 use App\Models\DeveloperProfile;
 use App\Models\Download;
+use App\Models\Payment;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\DemoStoreMedia;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -20,6 +27,16 @@ class DemoStoreSeeder extends Seeder
 {
     /** Demo credentials used in local/testing or when explicitly enabled. */
     public const string PASSWORD = 'AppNova-demo-2026!';
+
+    /** @var list<string> */
+    private const array GENDERS = ['female', 'male', 'female', 'male', 'non_binary', 'prefer_not_to_say'];
+
+    /**
+     * Adult birth dates so every demo user may install any catalogue app.
+     *
+     * @var list<string>
+     */
+    private const array BIRTH_DATES = ['2004-03-10', '1999-07-22', '1995-11-02', '1988-05-18', '1979-09-30', '2001-01-14', '1993-04-07', '1969-12-01'];
 
     public function run(): void
     {
@@ -66,9 +83,15 @@ class DemoStoreSeeder extends Seeder
             if (! $this->eligible($owner, UserRole::Developer)) {
                 continue;
             }
+            $activated = $number <= 4;
             $developer = DeveloperProfile::query()->firstOrCreate(['user_id' => $owner->id], [
-                'company_name' => $company, 'payment_status' => 'pending', 'activated_at' => null,
+                'company_name' => $company,
+                'payment_status' => $activated ? DeveloperPaymentStatus::Paid : DeveloperPaymentStatus::Pending,
+                'activated_at' => $activated ? now()->subMonths(7) : null,
             ]);
+            if ($activated && $developer->wasRecentlyCreated) {
+                $this->completedPayment($owner, null, PaymentPurpose::DeveloperActivation, (string) config('services.paypal.developer_fee', '25.00'), "DEMO-ACTIVATION-{$owner->id}", now()->subMonths(7));
+            }
             foreach (array_slice($catalogue, $index * 4, 4, true) as $appIndex => [$name, $categorySlug, $description]) {
                 $slug = 'demo-'.Str::slug($name);
                 if (Application::query()->where('slug', $slug)->exists()) {
@@ -99,6 +122,8 @@ class DemoStoreSeeder extends Seeder
                     $application->screenshots()->createMany($screenshots);
                     if ((float) $application->price === 0.0) {
                         $this->activity($application, $users, $appIndex, $index < 4);
+                    } else {
+                        $this->purchases($application, $users, $appIndex);
                     }
                 });
             }
@@ -111,10 +136,58 @@ class DemoStoreSeeder extends Seeder
 
     private function account(string $identifier, string $name, UserRole $role): User
     {
+        $number = (int) preg_replace('/\D/', '', $identifier);
+        $demographics = $role === UserRole::User
+            ? [self::GENDERS[$number % count(self::GENDERS)], self::BIRTH_DATES[$number % count(self::BIRTH_DATES)]]
+            : ['prefer_not_to_say', '1990-06-15'];
+
         return User::query()->firstOrCreate(['email' => "{$identifier}@appnova.test"], [
-            'name' => $name, 'password' => self::PASSWORD, 'gender' => 'prefer_not_to_say',
-            'birth_date' => '1990-06-15', 'role' => $role, 'status' => UserStatus::Active,
+            'name' => $name, 'password' => self::PASSWORD, 'gender' => $demographics[0],
+            'birth_date' => $demographics[1], 'role' => $role, 'status' => UserStatus::Active,
         ]);
+    }
+
+    /**
+     * Simulated PayPal purchases spread over the last months, with the 3% store commission.
+     *
+     * @param  array<int, User>  $users
+     */
+    private function purchases(Application $application, array $users, int $index): void
+    {
+        foreach ($users as $number => $user) {
+            if ($number > 3 + $index % 3) {
+                continue;
+            }
+            $date = now()->subDays(3 + ($number * 23 + $index * 7) % 150)->subHours($index);
+            $payment = $this->completedPayment($user, $application, PaymentPurpose::ApplicationPurchase, (string) $application->price, "DEMO-ORDER-{$application->id}-{$user->id}", $date);
+            $download = Download::query()->firstOrCreate(['user_id' => $user->id, 'application_id' => $application->id], [
+                'payment_id' => $payment->id, 'downloaded_at' => $date, 'price_paid' => $application->price,
+                ...CapturePayment::breakdown((string) $application->price),
+            ]);
+            if ($download->payment_id !== $payment->id || $download->earning()->exists()) {
+                continue;
+            }
+            $earning = $download->earning()->create([
+                'developer_id' => $application->developer_id, 'gross_amount' => $download->price_paid,
+                'commission_amount' => $download->store_commission, 'net_amount' => $download->developer_net,
+                'status' => EarningStatus::Available, 'available_at' => $date,
+            ]);
+            $earning->forceFill(['created_at' => $date, 'updated_at' => $date])->saveQuietly();
+        }
+    }
+
+    private function completedPayment(User $user, ?Application $application, PaymentPurpose $purpose, string $amount, string $orderId, CarbonInterface $date): Payment
+    {
+        $payment = Payment::query()->firstOrCreate(['provider_order_id' => $orderId], [
+            'user_id' => $user->id, 'application_id' => $application?->id, 'purpose' => $purpose,
+            'provider_capture_id' => str_replace('ORDER', 'CAPTURE', $orderId), 'amount' => $amount,
+            'currency' => (string) config('services.paypal.currency', 'USD'), 'status' => PaymentStatus::Completed, 'paid_at' => $date,
+        ]);
+        if ($payment->wasRecentlyCreated) {
+            $payment->forceFill(['created_at' => $date, 'updated_at' => $date])->saveQuietly();
+        }
+
+        return $payment;
     }
 
     /** Existing collisions and edited credentials are left untouched. */

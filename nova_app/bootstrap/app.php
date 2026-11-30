@@ -3,11 +3,13 @@
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Services\PayPal\PayPalException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Validation\ValidationException;
@@ -61,6 +63,14 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->json([
                 'message' => 'La sesión expiró. Actualiza la página e inténtalo nuevamente.',
             ], 419);
+        });
+
+        $exceptions->render(function (PayPalException $exception, Request $request): JsonResponse|RedirectResponse {
+            if (! $request->is('api/*') && ! $request->expectsJson()) {
+                return back()->withErrors(['payment' => $exception->getMessage()]);
+            }
+
+            return response()->json(['message' => $exception->getMessage()], 503);
         });
 
         $exceptions->shouldRenderJsonWhen(

@@ -3,6 +3,7 @@
 use App\Models\Application;
 use App\Models\DeveloperProfile;
 use App\Models\Download;
+use App\Models\Payment;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\DemoStoreMedia;
@@ -37,7 +38,7 @@ test('demo store seeds valid published apps and eligible activity repeatably wit
     $raster = file_get_contents($upload->getPathname());
     Http::fake(['*' => Http::response($raster, 200, ['Content-Type' => 'image/png'])]);
     $existing = Application::factory()->published()->create();
-    $existingState = $existing->getAttributes();
+    $existingState = $existing->fresh()->getAttributes();
     $existingOwner = $existing->developer->user->getAttributes();
 
     $this->seed(DemoStoreSeeder::class);
@@ -47,9 +48,11 @@ test('demo store seeds valid published apps and eligible activity repeatably wit
     expect(Application::query()->where('slug', 'like', 'demo-%')->count())->toBe(20);
     expect(Application::visible()->count())->toBe(21);
     expect(Application::query()->where('slug', 'like', 'demo-%')->where('price', '>', 0)->count())->toBe(5);
-    foreach (DeveloperProfile::query()->whereHas('user', fn ($q) => $q->where('email', 'like', 'dev%@appnova.test'))->get() as $developer) {
-        expect($developer->payment_status->value)->toBe('pending');
-        expect($developer->activated_at)->toBeNull();
+    foreach (DeveloperProfile::query()->with('user')->whereHas('user', fn ($q) => $q->where('email', 'like', 'dev%@appnova.test'))->get() as $developer) {
+        $activated = $developer->user->email !== 'dev5@appnova.test';
+        expect($developer->payment_status->value)->toBe($activated ? 'paid' : 'pending');
+        expect($developer->activated_at !== null)->toBe($activated);
+        expect(Payment::query()->where('user_id', $developer->user_id)->where('purpose', 'developer_activation')->where('status', 'completed')->count())->toBe($activated ? 1 : 0);
         expect(Application::query()->where('developer_id', $developer->id)->count())->toBe(4);
     }
     foreach (Application::query()->where('slug', 'like', 'demo-%')->get() as $application) {
@@ -59,16 +62,20 @@ test('demo store seeds valid published apps and eligible activity repeatably wit
             expect(imagecreatefromstring(Storage::disk('public')->get($path)))->not->toBeFalse();
         }
     }
-    expect(Download::query()->count())->toBe(108);
+    expect(Download::query()->where('price_paid', 0)->count())->toBe(108);
+    expect(Download::query()->where('price_paid', '>', 0)->count())->toBe(19);
+    expect(DB::table('developer_earnings')->count())->toBe(19);
     expect(Review::query()->count())->toBe(40);
     expect(DB::table('review_likes')->count())->toBe(80);
     expect(Review::query()->distinct()->orderBy('rating')->pluck('rating')->all())->toBe([1, 2, 3, 4, 5]);
-    foreach (Download::with('application')->get() as $download) {
-        expect((float) $download->application->price)->toBe(0.0);
+    foreach (Download::with(['application', 'payment', 'earning'])->get() as $download) {
+        $paid = (float) $download->application->price > 0;
         expect(User::query()->findOrFail($download->user_id)->birth_date->age)->toBeGreaterThanOrEqual($download->application->minimum_age);
-        expect($download->only(['price_paid', 'store_commission', 'developer_net']))->toBe([
-            'price_paid' => '0.00', 'store_commission' => '0.00', 'developer_net' => '0.00',
-        ]);
+        expect($download->only(['price_paid', 'store_commission', 'developer_net']))->toBe($paid
+            ? ['price_paid' => '2.99', 'store_commission' => '0.09', 'developer_net' => '2.90']
+            : ['price_paid' => '0.00', 'store_commission' => '0.00', 'developer_net' => '0.00']);
+        expect($download->payment?->status->value)->toBe($paid ? 'completed' : null);
+        expect($download->earning?->net_amount)->toBe($paid ? '2.90' : null);
     }
     foreach (Review::with('likes')->get() as $review) {
         expect(Download::query()->where('user_id', $review->user_id)->where('application_id', $review->application_id)->exists())->toBeTrue();
@@ -87,7 +94,7 @@ test('demo store seeds valid published apps and eligible activity repeatably wit
     $review = Review::query()->firstOrFail();
     $review->update(['rating' => 3, 'body' => 'Reseña editada.']);
     $snapshot = [];
-    foreach (['users', 'developer_profiles', 'applications', 'application_screenshots', 'downloads', 'reviews', 'review_likes'] as $table) {
+    foreach (['users', 'developer_profiles', 'applications', 'application_screenshots', 'downloads', 'reviews', 'review_likes', 'payments', 'developer_earnings'] as $table) {
         $snapshot[$table] = DB::table($table)->get()->toJson();
     }
     $files = collect(Storage::disk('public')->allFiles('demo-store'))->mapWithKeys(fn ($path) => [$path => hash('sha256', Storage::disk('public')->get($path))])->all();
@@ -127,9 +134,9 @@ test('offline or invalid APIs produce decodable local raster fallbacks with one 
 test('reserved identifier collisions and edited demo data are never adopted or overwritten', function () {
     Http::fake(['*' => Http::response('offline', 503)]);
     $collision = User::factory()->create(['email' => 'dev1@appnova.test', 'role' => 'developer']);
-    $accountState = $collision->getAttributes();
+    $accountState = $collision->fresh()->getAttributes();
     $app = Application::factory()->published()->create(['slug' => 'demo-agenda-compartida']);
-    $appState = $app->getAttributes();
+    $appState = $app->fresh()->getAttributes();
     $screens = $app->screenshots->toJson();
     $this->seed(DemoStoreSeeder::class);
     $this->seed(DemoStoreSeeder::class);
@@ -247,7 +254,7 @@ test('production opt-in seeds demo data through the default seeder without dupli
         $edited = Application::query()->where('slug', 'demo-lista-serena')->firstOrFail();
         $edited->update(['name' => 'Mi versión', 'description' => 'Descripción personalizada.']);
         $snapshot = [];
-        foreach (['users', 'developer_profiles', 'applications', 'application_screenshots', 'downloads', 'reviews', 'review_likes'] as $table) {
+        foreach (['users', 'developer_profiles', 'applications', 'application_screenshots', 'downloads', 'reviews', 'review_likes', 'payments', 'developer_earnings'] as $table) {
             $snapshot[$table] = DB::table($table)->get()->toJson();
         }
         $files = collect(Storage::disk('public')->allFiles('demo-store'))->mapWithKeys(fn ($path) => [$path => hash('sha256', Storage::disk('public')->get($path))])->all();

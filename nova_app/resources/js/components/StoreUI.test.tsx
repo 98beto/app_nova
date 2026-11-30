@@ -89,6 +89,9 @@ const app: StoreApplication = {
     reviews_count: 0,
     average_rating: null,
     installed: false,
+    rejection_reason: null,
+    submitted_at: null,
+    reviewed_at: null,
 };
 const meta = { current_page: 1, last_page: 1, per_page: 10, total: 0 };
 const bundle: ApplicationDetailBundle = {
@@ -97,6 +100,7 @@ const bundle: ApplicationDetailBundle = {
     own_review: null,
     similar: [],
     same_developer: [],
+    paypal: { client_id: null, currency: 'USD', configured: false },
 };
 const ownReview: StoreReview = {
     id: 1,
@@ -156,7 +160,7 @@ describe('store interaction and navigation contracts', () => {
         expect(html).toContain('<button class="store-link">Buscar ');
     });
 
-    it('keeps four navigation entries for guests on desktop and mobile', () => {
+    it('keeps five navigation entries for guests on desktop and mobile', () => {
         page.props.auth.user = null;
         const html = renderToStaticMarkup(
             <StoreLayout title="Test">Contenido</StoreLayout>,
@@ -168,8 +172,9 @@ describe('store interaction and navigation contracts', () => {
             .split('<nav class="store-bottom-nav"')[1]
             .split('</nav>')[0];
         for (const nav of [desktop, mobile]) {
-            expect(nav.match(/<a /g)).toHaveLength(4);
+            expect(nav.match(/<a /g)).toHaveLength(5);
             expect(nav).toContain('href="/library"');
+            expect(nav).toContain('href="/purchases"');
             expect(nav).toContain('href="/profile"');
         }
     });
@@ -326,7 +331,8 @@ describe('store interaction and navigation contracts', () => {
         expect(html).not.toContain('Instalar gratis');
     });
 
-    it('keeps paid acquisition disabled and labels it forthcoming', () => {
+    it('offers a PayPal purchase for paid apps instead of a free install', () => {
+        page.props.auth.user = user;
         const html = renderToStaticMarkup(
             <Show
                 {...bundle}
@@ -334,10 +340,10 @@ describe('store interaction and navigation contracts', () => {
             />,
         );
         expect(html).toMatch(
-            /<button[^>]*disabled=""[^>]*>Compras próximamente<\/button>/,
+            /<button class="store-button" aria-expanded="false"><svg[^]*?Comprar · \$4[.,]99<\/button>/,
         );
         expect(html).toContain('<strong>$4.99 USD</strong><span>Precio</span>');
-        expect(html).toContain('Compras próximamente');
+        expect(html).not.toContain('store-checkout');
         expect(html).not.toContain('Instalar gratis');
     });
 
@@ -398,15 +404,18 @@ describe('store interaction and navigation contracts', () => {
             </StoreLayout>,
         );
         expect(panel).toContain('/developer/applications/create');
-        expect(panel).toContain('Dashboard');
-        expect(panel).not.toContain('Resumen');
+        expect(panel).toContain('Resumen');
+        expect(panel).toContain('Suscripción');
         expect(panel).not.toContain('Aplicaciones');
         for (const nav of [
             panel.split('<nav class="store-nav"')[1],
             panel.split('<nav class="store-bottom-nav"')[1],
         ]) {
-            expect(nav.split('</nav>')[0].match(/<a /g)).toHaveLength(4);
+            expect(nav.split('</nav>')[0].match(/<a /g)).toHaveLength(6);
             expect(nav.split('</nav>')[0]).toContain('href="/library"');
+            expect(nav.split('</nav>')[0]).toContain(
+                'href="/developer/account"',
+            );
         }
         expect(panel).toContain('Ir a la tienda');
     });
@@ -417,7 +426,9 @@ describe('store interaction and navigation contracts', () => {
             destinations: [
                 '/developer/dashboard',
                 '/developer/applications/create',
+                '/developer/account',
                 '/library',
+                '/purchases',
                 '/profile',
             ],
         },
@@ -427,6 +438,7 @@ describe('store interaction and navigation contracts', () => {
                 '/store',
                 '/store?sort=trending',
                 '/library',
+                '/purchases',
                 '/profile',
             ],
         },
@@ -451,7 +463,7 @@ describe('store interaction and navigation contracts', () => {
                 for (const destination of destinations) {
                     expect(nav).toContain(`href="${destination}"`);
                 }
-                expect(nav.match(/<a /g)).toHaveLength(4);
+                expect(nav.match(/<a /g)).toHaveLength(destinations.length);
                 expect(nav).toMatch(
                     /href="\/library"[^>]*class="store-nav-active"[^>]*aria-current="page"/,
                 );
@@ -488,11 +500,13 @@ describe('store interaction and navigation contracts', () => {
                             downloaded_at: '2026-10-25T12:00:00Z',
                             application: null,
                             available: false,
+                            price_paid: '0.00',
+                            is_purchase: false,
                         },
                     ],
                     meta,
                 }}
-                summary={{ downloads_count: 1 }}
+                summary={{ downloads_count: 1, total_spent: '0.00' }}
             />,
         );
         expect(html).toContain('Aplicación no disponible');
@@ -549,6 +563,8 @@ describe('store interaction and navigation contracts', () => {
                                 downloaded_at: '2026-10-25T12:00:00Z',
                                 application: app,
                                 available: true,
+                                price_paid: '0.00',
+                                is_purchase: false,
                             },
                         ],
                         meta: {
@@ -558,11 +574,11 @@ describe('store interaction and navigation contracts', () => {
                             total: 13,
                         },
                     }}
-                    summary={{ downloads_count: 13 }}
+                    summary={{ downloads_count: 13, total_spent: '0.00' }}
                 />,
             );
             expect(html).toContain('Real App');
-            expect(html).toContain('Instalada ·');
+            expect(html).toContain('Descarga · Gratis');
             expect(html).toContain('href="/store/7"');
             expect(html).toContain('href="/store/7#reviews"');
             expect(html).toContain('Escribir o editar reseña');
@@ -589,7 +605,7 @@ describe('store interaction and navigation contracts', () => {
         const html = renderToStaticMarkup(
             <Library
                 library={{ data: [], meta }}
-                summary={{ downloads_count: 0 }}
+                summary={{ downloads_count: 0, total_spent: '0.00' }}
             />,
         );
         expect(html).toContain('Tu biblioteca está por descubrir');
@@ -597,7 +613,7 @@ describe('store interaction and navigation contracts', () => {
         expect(html).not.toContain('Paginación library_page');
     });
 
-    it('keeps the dashboard limited to four stats and the paginated own app list', () => {
+    it('shows revenue stats, the activation banner and the paginated own app list', () => {
         const developer = {
             ...user,
             role: 'developer' as const,
@@ -605,38 +621,51 @@ describe('store interaction and navigation contracts', () => {
                 company_name: 'Real Studio',
                 payment_status: 'pending' as const,
                 activated_at: null,
+                is_activated: false,
             },
         };
         page.props.auth.user = developer;
         page.url = '/developer/dashboard';
         const html = renderToStaticMarkup(
             <Dashboard
-                applications={{ data: [app], meta: { ...meta, last_page: 2 } }}
+                applications={{
+                    data: [{ ...app, gross_revenue: '12.50' }],
+                    meta: { ...meta, last_page: 2 },
+                }}
                 categories={[{ ...app.category, description: null }]}
+                account={developer.developer_profile}
                 summary={{
-                    applications_count: 0,
-                    published_count: 0,
-                    downloads_count: 0,
+                    applications_count: 1,
+                    published_count: 1,
+                    pending_count: 0,
+                    downloads_count: 3,
                     reviews_count: 0,
                     average_rating: null,
+                    gross_revenue: '12.50',
+                    commission: '0.38',
+                    net_revenue: '12.12',
+                    sales_count: 2,
+                    commission_rate: 0.03,
                 }}
+                monthly_revenue={[
+                    { month: '2026-10', gross: '0.00', net: '0.00' },
+                    { month: '2026-11', gross: '12.50', net: '12.12' },
+                ]}
             />,
         );
         const stats = html
             .split('aria-label="Resumen de tus aplicaciones">')[1]
             .split('</section>')[0];
         expect(stats.match(/<article /g)).toHaveLength(4);
-        expect(stats).toContain(
-            '<strong>—</strong><p>Ingresos</p><small>Próximamente</small>',
-        );
-        expect(stats).toContain(
-            '<strong>—</strong><p>Valoración media</p><small>Sin valoraciones</small>',
-        );
+        expect(stats).toContain('Ingresos brutos');
+        expect(stats).toContain('Ganancias netas');
+        expect(stats).toContain('−3% comisión');
+        expect(html).toContain('Liquidación de Nov');
+        expect(html).toContain('Activa tu cuenta de desarrollador');
+        expect(html).toContain('href="/developer/account"');
         expect(html).toContain('Real App');
         expect(html).toContain('/developer/dashboard?page=2');
-        expect(html).toContain('/developer/applications/create');
         expect(html).not.toContain('<form');
-        expect(html).not.toContain('PayPal');
     });
 
     it('preserves catalogue filters when moving to another page', () => {
@@ -665,24 +694,51 @@ describe('store interaction and navigation contracts', () => {
         page.props.auth.user = { ...user, role: 'developer' };
         page.url = '/developer/applications/create';
         const html = renderToStaticMarkup(
-            <Create categories={[{ ...app.category, description: null }]} />,
+            <Create
+                categories={[{ ...app.category, description: null }]}
+                account={{
+                    company_name: 'Real Studio',
+                    payment_status: 'paid',
+                    activated_at: '2026-10-01T00:00:00Z',
+                    is_activated: true,
+                }}
+            />,
         );
         expect(html).toContain('Nueva aplicación');
         expect(html.match(/aria-label="Captura [1-4]"/g)).toHaveLength(4);
         expect(html.match(/type="file"/g)).toHaveLength(5);
-        expect(html).toContain('Publicar aplicación');
-        expect(html).not.toContain('Enviar a revisión');
+        expect(html).toContain('Enviar a revisión');
         expect(html).not.toContain('class="store-stats"');
         expect(html).not.toContain('store-own-app-list');
-        expect(html).not.toContain('PayPal');
-        expect(html).toContain('No necesitas activar un pago para publicar.');
+        expect(html).not.toContain('Activa tu cuenta de desarrollador');
+        expect(html).toContain(
+            'Un administrador la aprobará antes de publicarla',
+        );
         expect(html).toMatch(
-            /<button class="store-button"><svg[^]*?Publicar aplicación<\/button>/,
+            /<button class="store-button"><svg[^]*?Enviar a revisión<\/button>/,
         );
     });
 
+    it('blocks the publication form until the developer pays the activation', () => {
+        page.props.auth.user = { ...user, role: 'developer' };
+        page.url = '/developer/applications/create';
+        const html = renderToStaticMarkup(
+            <Create
+                categories={[{ ...app.category, description: null }]}
+                account={{
+                    company_name: 'Real Studio',
+                    payment_status: 'pending',
+                    activated_at: null,
+                    is_activated: false,
+                }}
+            />,
+        );
+        expect(html).toContain('Activa tu cuenta de desarrollador');
+        expect(html).toMatch(/<fieldset disabled="">/);
+    });
+
     it.each(['user', 'developer'] as const)(
-        'shows the disabled PayPal card only on developer profiles (%s)',
+        'shows the developer subscription card only on developer profiles (%s)',
         (role) => {
             page.props.auth.user = { ...user, role };
             page.url = '/profile';
@@ -694,12 +750,9 @@ describe('store interaction and navigation contracts', () => {
                 />,
             );
             if (role === 'developer') {
-                expect(html).toContain('PayPal');
-                expect(html).toContain('Ya puedes publicar tus aplicaciones.');
-                expect(html).toMatch(
-                    /<button[^>]*disabled=""[^>]*>Pagos no disponibles<\/button>/,
-                );
-                expect(html).toContain('Dashboard');
+                expect(html).toContain('Suscripción de desarrollador');
+                expect(html).toContain('Activar con PayPal');
+                expect(html).toContain('href="/developer/account"');
             } else {
                 expect(html).not.toContain('PayPal');
             }

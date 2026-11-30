@@ -1,11 +1,16 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Admin\ApplicationController as AdminApplicationController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\DeveloperAccountController;
 use App\Http\Controllers\DeveloperApplicationController;
 use App\Http\Controllers\DownloadController;
 use App\Http\Controllers\LibraryController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\StoreController;
@@ -13,7 +18,6 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', function (Request $request): RedirectResponse {
     /** @var User|null $user */
@@ -48,7 +52,11 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/developer/applications', [DeveloperApplicationController::class, 'index'])->name('developer.applications.index');
             Route::get('/developer/applications/create', [DeveloperApplicationController::class, 'create'])->name('developer.applications.create');
             Route::get('/developer/applications/{application}', [DeveloperApplicationController::class, 'show'])->name('developer.applications.show');
+            Route::get('/developer/applications/{application}/edit', [DeveloperApplicationController::class, 'edit'])->name('developer.applications.edit');
             Route::post('/developer/applications', [DeveloperApplicationController::class, 'store'])->name('developer.applications.store');
+            Route::put('/developer/applications/{application}', [DeveloperApplicationController::class, 'update'])->name('developer.applications.update');
+            Route::get('/developer/account', [DeveloperAccountController::class, 'show'])->name('developer.account');
+            Route::post('/developer/activation', [PaymentController::class, 'activation'])->name('developer.activation');
         });
         Route::middleware('role:user,developer')->group(function (): void {
             Route::get('/library', [LibraryController::class, 'index'])->name('library.index');
@@ -57,10 +65,21 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/store/{application}/downloads', [DownloadController::class, 'store'])->name('downloads.store');
             Route::put('/store/{application}/review', [ReviewController::class, 'update'])->name('reviews.update');
             Route::put('/reviews/{review}/like', [ReviewController::class, 'like'])->name('reviews.like');
+            Route::post('/store/{application}/purchase', [PaymentController::class, 'purchase'])->name('purchases.start');
+            Route::post('/payments/{payment}/capture', [PaymentController::class, 'capture'])->name('payments.capture');
+            Route::get('/purchases', [PaymentController::class, 'index'])->name('purchases.index');
         });
-        Route::get('/admin/dashboard', fn () => Inertia::render('admin/Dashboard'))
-            ->middleware('role:admin')
-            ->name('admin.dashboard');
+        Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function (): void {
+            Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+            Route::get('/analytics', [AdminDashboardController::class, 'analytics'])->name('analytics');
+            Route::get('/applications', [AdminApplicationController::class, 'index'])->name('applications.index');
+            Route::get('/applications/create', [AdminApplicationController::class, 'create'])->name('applications.create');
+            Route::post('/applications', [AdminApplicationController::class, 'store'])->name('applications.store');
+            Route::get('/applications/{application}', [AdminApplicationController::class, 'show'])->name('applications.show');
+            Route::put('/applications/{application}/status', [AdminApplicationController::class, 'moderate'])->name('applications.moderate');
+            Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
+            Route::patch('/users/{user}', [AdminUserController::class, 'update'])->name('users.update');
+        });
     });
 });
 

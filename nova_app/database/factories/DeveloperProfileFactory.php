@@ -27,6 +27,14 @@ class DeveloperProfileFactory extends Factory
         ];
     }
 
+    public function pending(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'payment_status' => DeveloperPaymentStatus::Pending,
+            'activated_at' => null,
+        ]);
+    }
+
     public function paid(): static
     {
         return $this->state(fn (array $attributes) => [

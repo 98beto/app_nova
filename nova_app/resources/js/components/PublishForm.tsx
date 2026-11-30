@@ -6,24 +6,71 @@ import {
     StoreIcon,
     useStoreFeedback,
 } from '@/components/StoreUI';
-import { store } from '@/routes/developer/applications';
-import type { Category } from '@/types/store';
+import { store as adminStore } from '@/routes/admin/applications';
+import { store, update } from '@/routes/developer/applications';
+import type { Category, StoreApplication } from '@/types/store';
+
+export type PublishMode = 'developer' | 'admin' | 'edit';
+
+const copy: Record<
+    PublishMode,
+    {
+        title: string;
+        subtitle: string;
+        notice: string;
+        submit: string;
+        busy: string;
+    }
+> = {
+    developer: {
+        title: 'Nueva aplicación',
+        subtitle: 'Completa todos los campos antes de enviar.',
+        notice: 'Tu aplicación quedará en revisión. Un administrador la aprobará antes de publicarla en la tienda.',
+        submit: 'Enviar a revisión',
+        busy: 'Enviando…',
+    },
+    admin: {
+        title: 'Nueva aplicación oficial',
+        subtitle: 'Se publica con el perfil AppNova Oficial.',
+        notice: 'Como administrador, la aplicación se publicará de inmediato en la tienda.',
+        submit: 'Publicar aplicación',
+        busy: 'Publicando…',
+    },
+    edit: {
+        title: 'Editar y reenviar',
+        subtitle: 'Corrige los detalles indicados y vuelve a enviarla.',
+        notice: 'Al guardar, la aplicación vuelve a revisión. Deja las imágenes vacías para conservar las actuales.',
+        submit: 'Guardar y reenviar',
+        busy: 'Guardando…',
+    },
+};
 
 export default function PublishForm({
     categories,
+    mode = 'developer',
+    application,
+    disabled = false,
 }: {
     categories: Category[];
+    mode?: PublishMode;
+    application?: StoreApplication;
+    disabled?: boolean;
 }) {
+    const editing = mode === 'edit' && application !== undefined;
     const form = useForm({
-        name: '',
-        description: '',
-        category_id: '',
-        minimum_age: '0',
-        price: '0.00',
+        name: application?.name ?? '',
+        description: application?.description ?? '',
+        category_id: application ? String(application.category.id) : '',
+        minimum_age: String(application?.minimum_age ?? 0),
+        price: application?.price ?? '0.00',
         icon: null as File | null,
         screenshots: [null, null, null, null] as (File | null)[],
     });
     const feedback = useStoreFeedback();
+    const text = copy[mode];
+    const existingScreens = [...(application?.screenshots ?? [])].sort(
+        (a, b) => a.position - b.position,
+    );
     return (
         <section id="publish" className="store-publication">
             <div className="store-section-heading">
@@ -31,22 +78,40 @@ export default function PublishForm({
                     <p className="store-eyebrow">
                         COMPARTE TU PRÓXIMA GRAN IDEA
                     </p>
-                    <h2>Nueva aplicación</h2>
-                    <p className="store-muted">
-                        Completa los detalles y dale un lugar en AppNova.
-                    </p>
+                    <h2>{text.title}</h2>
+                    <p className="store-muted">{text.subtitle}</p>
                 </div>
             </div>
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
-                    form.post(store.url(), {
-                        ...feedback.options,
-                        forceFormData: true,
-                    });
+                    const picked = form.data.screenshots.filter(Boolean).length;
+                    if (editing && picked > 0 && picked < 4) {
+                        feedback.setMessage(
+                            'Selecciona las cuatro capturas nuevas o deja todas vacías para conservar las actuales.',
+                        );
+                        return;
+                    }
+                    if (editing) {
+                        form.transform((data) => ({
+                            ...data,
+                            _method: 'put',
+                            icon: data.icon ?? undefined,
+                            screenshots:
+                                picked === 4 ? data.screenshots : undefined,
+                        }));
+                    }
+                    form.post(
+                        editing
+                            ? update.url(application.id)
+                            : mode === 'admin'
+                              ? adminStore.url()
+                              : store.url(),
+                        { ...feedback.options, forceFormData: true },
+                    );
                 }}
             >
-                <fieldset disabled={form.processing}>
+                <fieldset disabled={form.processing || disabled}>
                     <div className="store-publish-grid">
                         <div className="store-panel">
                             <h3>Información principal</h3>
@@ -147,8 +212,9 @@ export default function PublishForm({
                                 </label>
                             </div>
                             <p className="store-muted store-small">
-                                Indica 0 para una aplicación gratuita. Las
-                                compras de pago aún no están disponibles.
+                                Indica 0 para una aplicación gratuita. Las apps
+                                de pago se compran con PayPal Sandbox y AppNova
+                                retiene un 3% de comisión.
                             </p>
                         </div>
                         <div className="store-panel">
@@ -159,8 +225,9 @@ export default function PublishForm({
                             <ImagePicker
                                 label="Icono de la aplicación"
                                 value={form.data.icon}
+                                existing={application?.icon_url}
                                 onChange={(file) => form.setData('icon', file)}
-                                required
+                                required={!editing}
                             />
                             <h4>Cuatro capturas de pantalla</h4>
                             <div className="store-upload-grid">
@@ -169,6 +236,7 @@ export default function PublishForm({
                                         key={index}
                                         label={`Captura ${index + 1}`}
                                         value={file}
+                                        existing={existingScreens[index]?.url}
                                         onChange={(value) =>
                                             form.setData(
                                                 'screenshots',
@@ -180,7 +248,7 @@ export default function PublishForm({
                                                 ),
                                             )
                                         }
-                                        required
+                                        required={!editing}
                                     />
                                 ))}
                             </div>
@@ -188,10 +256,7 @@ export default function PublishForm({
                     </div>
                     <div className="store-publish-notice">
                         <StoreIcon name="check" />
-                        <p>
-                            Tu aplicación se publicará al completar el envío. No
-                            necesitas activar un pago para publicar.
-                        </p>
+                        <p>{text.notice}</p>
                     </div>
                     <Notice error>{feedback.message}</Notice>
                     <FormErrors errors={form.errors} />
@@ -209,13 +274,15 @@ export default function PublishForm({
                         <button
                             className="store-button"
                             disabled={
-                                form.processing || categories.length === 0
+                                form.processing ||
+                                disabled ||
+                                categories.length === 0
                             }
                         >
-                            <StoreIcon name="plus" />
-                            {form.processing
-                                ? 'Publicando…'
-                                : 'Publicar aplicación'}
+                            <StoreIcon
+                                name={mode === 'admin' ? 'plus' : 'send'}
+                            />
+                            {form.processing ? text.busy : text.submit}
                         </button>
                     </div>
                 </fieldset>

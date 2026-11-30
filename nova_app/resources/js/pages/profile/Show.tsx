@@ -15,7 +15,7 @@ import {
     useStoreFeedback,
 } from '@/components/StoreUI';
 import { logout } from '@/routes';
-import { dashboard } from '@/routes/developer';
+import { account, dashboard } from '@/routes/developer';
 import { index as libraryIndex } from '@/routes/library';
 import { update } from '@/routes/profile';
 import { show } from '@/routes/store';
@@ -242,22 +242,33 @@ export default function Show({ profile, reviews, summary }: ProfileBundle) {
             {profile.role === 'developer' && (
                 <section className="store-payment-card store-panel">
                     <div className="store-stat-icon">
-                        <StoreIcon />
+                        <StoreIcon name="shield" />
                     </div>
                     <div>
-                        <span className="store-badge">PRÓXIMAMENTE</span>
-                        <h2>PayPal</h2>
+                        <span
+                            className={`store-badge store-status-${profile.developer_profile?.payment_status === 'paid' ? 'completed' : 'pending'}`}
+                        >
+                            {profile.developer_profile?.payment_status ===
+                            'paid'
+                                ? 'ACTIVADA'
+                                : 'PAGO PENDIENTE'}
+                        </span>
+                        <h2>Suscripción de desarrollador</h2>
                         <p className="store-muted">
-                            Los pagos estarán disponibles en una próxima
-                            actualización. Ya puedes publicar tus aplicaciones.
+                            {profile.developer_profile?.payment_status ===
+                            'paid'
+                                ? 'Tu pago único con PayPal Sandbox está confirmado. Ya puedes publicar aplicaciones.'
+                                : 'Realiza el pago único con PayPal Sandbox para poder publicar aplicaciones.'}
                         </p>
                     </div>
-                    <button
+                    <Link
+                        href={account()}
                         className="store-button store-button-secondary"
-                        disabled
                     >
-                        Pagos no disponibles
-                    </button>
+                        {profile.developer_profile?.payment_status === 'paid'
+                            ? 'Ver suscripción'
+                            : 'Activar con PayPal'}
+                    </Link>
                 </section>
             )}
             <section className="store-profile-summary">
