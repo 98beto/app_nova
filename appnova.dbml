@@ -134,6 +134,9 @@ Table applications {
   minimum_age smallint [not null, default: 0]
   price decimal(12,2) [not null, default: 0]
   status application_status [not null, default: 'draft']
+  rejection_reason text [note: 'Ultimo motivo de rechazo o despublicacion, visible para el desarrollador.']
+  submitted_at timestamptz [note: 'Ultimo envio a revision.']
+  reviewed_at timestamptz [note: 'Ultima decision del administrador.']
   published_at timestamptz
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
@@ -141,15 +144,17 @@ Table applications {
   indexes {
     (developer_id, status) [name: 'applications_developer_status_idx']
     (category_id, status, published_at) [name: 'applications_store_listing_idx']
+    (status, submitted_at) [name: 'applications_status_submitted_at_index']
   }
 
   checks {
     `minimum_age BETWEEN 0 AND 18` [name: 'applications_minimum_age_range']
     `price >= 0` [name: 'applications_price_non_negative']
     `published_at IS NULL OR (status = 'approved' AND icon_path IS NOT NULL)` [name: 'applications_published_approval_data']
+    `rejection_reason IS NULL OR status IN ('rejected', 'unpublished')` [name: 'applications_rejection_reason_status']
   }
 
-  Note: 'Solo desarrolladores activados pueden enviar aplicaciones. Un administrador cambia directamente el estado. No se guarda historial de moderacion. Para aprobar se requiere icono y cuatro capturas, comprobadas transaccionalmente.'
+  Note: 'Solo desarrolladores activados pueden enviar aplicaciones. Un administrador cambia directamente el estado. No se guarda historial de moderacion: solo el ultimo motivo y las fechas del ultimo envio y decision. Las aplicaciones del administrador se publican con el perfil 'AppNova Oficial'. Para aprobar se requiere icono y cuatro capturas, comprobadas transaccionalmente.'
 }
 
 Table application_screenshots {
