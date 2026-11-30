@@ -43,6 +43,16 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/purchases',
+      component: () => import('@/views/PurchasesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/developer/account',
+      component: () => import('@/views/DeveloperAccountView.vue'),
+      meta: { requiresAuth: true, role: 'developer' },
+    },
+    {
       path: '/developer/dashboard',
       component: () => import('@/views/DeveloperDashboardView.vue'),
       meta: { requiresAuth: true, role: 'developer' },
@@ -69,8 +79,38 @@ const router = createRouter({
       meta: { requiresAuth: true, role: 'developer' },
     },
     {
+      path: '/developer/applications/:id/edit',
+      component: () => import('@/views/DeveloperEditView.vue'),
+      meta: { requiresAuth: true, role: 'developer' },
+    },
+    {
       path: '/admin/dashboard',
       component: () => import('@/views/AdminDashboardView.vue'),
+      meta: { requiresAuth: true, role: 'admin' },
+    },
+    {
+      path: '/admin/analytics',
+      component: () => import('@/views/AdminAnalyticsView.vue'),
+      meta: { requiresAuth: true, role: 'admin' },
+    },
+    {
+      path: '/admin/applications',
+      component: () => import('@/views/AdminApplicationsView.vue'),
+      meta: { requiresAuth: true, role: 'admin' },
+    },
+    {
+      path: '/admin/applications/create',
+      component: () => import('@/views/AdminApplicationCreateView.vue'),
+      meta: { requiresAuth: true, role: 'admin' },
+    },
+    {
+      path: '/admin/applications/:id',
+      component: () => import('@/views/AdminApplicationView.vue'),
+      meta: { requiresAuth: true, role: 'admin' },
+    },
+    {
+      path: '/admin/users',
+      component: () => import('@/views/AdminUsersView.vue'),
       meta: { requiresAuth: true, role: 'admin' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
@@ -91,7 +131,7 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresAuth && !auth.user)
     return { path: '/login', query: { redirect: to.fullPath } }
   if (to.meta.guestOnly && auth.user) return homeForRole(auth.user.role)
-  if (['/profile', '/library'].includes(to.path) && auth.user?.role === 'admin')
+  if (['/profile', '/library', '/purchases'].includes(to.path) && auth.user?.role === 'admin')
     return '/admin/dashboard'
   if (to.meta.role && auth.user?.role !== to.meta.role) {
     return auth.user ? homeForRole(auth.user.role) : '/login'

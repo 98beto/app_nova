@@ -1,5 +1,5 @@
 import type { LocationQuery } from 'vue-router'
-import type { CatalogueBundle, StoreApplication } from '@/types/store'
+import type { CatalogueBundle, Payment, StoreApplication } from '@/types/store'
 
 export function catalogueQuery(query: LocationQuery): string {
   const params = new URLSearchParams()
@@ -37,6 +37,25 @@ export const statusLabels: Record<StoreApplication['status'], string> = {
   approved: 'Publicada',
   rejected: 'Rechazada',
   unpublished: 'No publicada',
+}
+export function money(value: string | number, currency = 'USD') {
+  const amount = Number(value).toLocaleString('es', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+  return `$${amount}${currency === 'USD' ? '' : ` ${currency}`}`
+}
+const weekdays = ['D', 'L', 'M', 'X', 'J', 'V', 'S']
+const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+export const weekdayLabel = (date: string) => weekdays[new Date(`${date}T12:00:00`).getDay()] ?? ''
+export const monthLabel = (month: string) => months[Number(month.slice(5, 7)) - 1] ?? month
+export const paymentStatusLabels: Record<Payment['status'], string> = {
+  created: 'CREADO',
+  approved: 'PENDIENTE',
+  completed: 'PAGADO',
+  failed: 'FALLIDO',
+  denied: 'RECHAZADO',
+  refunded: 'REEMBOLSADO',
 }
 export function imageError(file: File, maxMB = 5): string {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))

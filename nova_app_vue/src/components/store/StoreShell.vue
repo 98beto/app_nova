@@ -9,65 +9,70 @@ const auth = useAuthStore()
 const store = useStore()
 const route = useRoute()
 const router = useRouter()
+const adminArea = computed(() => auth.user?.role === 'admin')
 const developerArea = computed(
   () =>
     route.path.startsWith('/developer') ||
-    (['/profile', '/library'].includes(route.path) && auth.user?.role === 'developer'),
+    (auth.user?.role === 'developer' &&
+      ['/profile', '/library', '/purchases'].some((path) => route.path.startsWith(path))),
 )
-const links = computed(() =>
-  developerArea.value
-    ? [
-        {
-          to: '/developer/dashboard',
-          label: 'Dashboard',
-          icon: 'chart',
-          active:
-            route.path === '/developer/dashboard' ||
-            (route.path.startsWith('/developer/applications/') &&
-              route.path !== '/developer/applications/create'),
-        },
-        {
-          to: '/developer/applications/create',
-          label: 'Publicar app',
-          icon: 'plus',
-          active: route.path === '/developer/applications/create',
-        },
-        {
-          to: '/library',
-          label: 'Biblioteca',
-          icon: 'download',
-          active: route.path === '/library',
-        },
-        { to: '/profile', label: 'Mi cuenta', icon: 'user', active: route.path === '/profile' },
-      ]
-    : [
-        {
-          to: '/store',
-          label: 'Inicio',
-          icon: 'home',
-          active: route.path === '/store' && !Object.keys(route.query).length,
-        },
-        {
-          to: '/store?sort=trending',
-          label: 'Explorar',
-          icon: 'grid',
-          active:
-            route.path.startsWith('/store') &&
-            (route.path !== '/store' || !!Object.keys(route.query).length),
-        },
-        {
-          to: '/library',
-          label: 'Biblioteca',
-          icon: 'download',
-          active: route.path === '/library',
-        },
-        {
-          to: '/profile',
-          label: 'Mi cuenta',
-          icon: 'user',
-          active: route.path === '/profile',
-        },
-      ],
+const link = (to: string, label: string, icon: string, active: boolean) => ({
+  to,
+  label,
+  icon,
+  active,
+})
+const links = computed(() => {
+  const path = route.path
+  const personal = [
+    link('/library', 'Biblioteca', 'download', path === '/library'),
+    link('/purchases', 'Compras', 'card', path === '/purchases'),
+    link('/profile', 'Mi cuenta', 'user', path === '/profile'),
+  ]
+  if (adminArea.value)
+    return [
+      link('/admin/dashboard', 'Resumen', 'home', path === '/admin/dashboard'),
+      link('/admin/applications', 'Aplicaciones', 'grid', path.startsWith('/admin/applications')),
+      link('/admin/users', 'Usuarios', 'users', path === '/admin/users'),
+      link('/admin/analytics', 'Analítica', 'chart', path === '/admin/analytics'),
+    ]
+  if (developerArea.value)
+    return [
+      link(
+        '/developer/dashboard',
+        'Resumen',
+        'chart',
+        path === '/developer/dashboard' ||
+          (path.startsWith('/developer/applications/') &&
+            path !== '/developer/applications/create'),
+      ),
+      link(
+        '/developer/applications/create',
+        'Publicar app',
+        'plus',
+        path === '/developer/applications/create',
+      ),
+      link('/developer/account', 'Suscripción', 'shield', path === '/developer/account'),
+      ...personal,
+    ]
+  return [
+    link('/store', 'Inicio', 'home', path === '/store' && !Object.keys(route.query).length),
+    link(
+      '/store?sort=trending',
+      'Explorar',
+      'grid',
+      path.startsWith('/store') && (path !== '/store' || !!Object.keys(route.query).length),
+    ),
+    ...personal,
+  ]
+})
+const identityLink = computed(() => (adminArea.value ? '/admin/dashboard' : '/profile'))
+const roleLabel = computed(() =>
+  auth.user?.role === 'developer'
+    ? 'Desarrollador'
+    : auth.user?.role === 'admin'
+      ? 'Administrador'
+      : 'Usuario',
 )
 async function logout() {
   try {
@@ -87,7 +92,13 @@ async function logout() {
         ><span>App<span>Nova</span></span></RouterLink
       >
       <p class="store-nav-caption">
-        {{ developerArea ? 'ESPACIO DE DESARROLLADOR' : 'DESCUBRE TU PRÓXIMA APP' }}
+        {{
+          adminArea
+            ? 'ADMINISTRACIÓN'
+            : developerArea
+              ? 'ESPACIO DE DESARROLLADOR'
+              : 'DESCUBRE TU PRÓXIMA APP'
+        }}
       </p>
       <nav class="store-nav" aria-label="Navegación principal">
         <RouterLink
@@ -99,6 +110,9 @@ async function logout() {
           ><StoreIcon :name="link.icon" /><span>{{ link.label }}</span></RouterLink
         >
       </nav>
+      <RouterLink v-if="adminArea" class="store-switch" to="/store"
+        ><StoreIcon name="grid" />Ver la tienda<StoreIcon name="arrow"
+      /></RouterLink>
       <RouterLink
         v-if="auth.user?.role === 'developer'"
         class="store-switch"
@@ -109,16 +123,14 @@ async function logout() {
       /></RouterLink>
       <div class="store-sidebar-bottom">
         <template v-if="auth.user"
-          ><RouterLink to="/profile" class="store-identity"
+          ><RouterLink :to="identityLink" class="store-identity"
             ><img v-if="auth.user.avatar_url" :src="auth.user.avatar_url" alt="" /><span
               v-else
               class="store-avatar"
               >{{ auth.user.name.slice(0, 1) }}</span
             ><span
               ><strong>{{ auth.user.name }}</strong
-              ><small>{{
-                auth.user.role === 'developer' ? 'Desarrollador' : 'Usuario'
-              }}</small></span
+              ><small>{{ roleLabel }}</small></span
             ></RouterLink
           ><button class="store-logout" :disabled="auth.loading" @click="logout">
             <StoreIcon name="logout" /> Cerrar sesión
@@ -131,7 +143,13 @@ async function logout() {
       <header class="store-header">
         <div>
           <p class="store-eyebrow">
-            {{ developerArea ? 'CREA. COMPARTE. INSPIRA.' : 'UN MUNDO DE POSIBILIDADES' }}
+            {{
+              adminArea
+                ? 'SISTEMA APPNOVA'
+                : developerArea
+                  ? 'CREA. COMPARTE. INSPIRA.'
+                  : 'UN MUNDO DE POSIBILIDADES'
+            }}
           </p>
           <h1>{{ title }}</h1>
           <p v-if="subtitle" class="store-muted">{{ subtitle }}</p>
@@ -144,7 +162,7 @@ async function logout() {
             >{{ developerArea ? 'Ver tienda' : 'Mi panel' }}</RouterLink
           ><RouterLink
             v-if="auth.user"
-            to="/profile"
+            :to="identityLink"
             class="store-avatar"
             :aria-label="`Perfil de ${auth.user.name}`"
             ><img v-if="auth.user.avatar_url" :src="auth.user.avatar_url" alt="" /><template
@@ -159,7 +177,7 @@ async function logout() {
       <p v-if="auth.message" class="store-alert" role="alert">{{ auth.message }}</p>
       <slot />
       <p v-if="store.publicationNotice" class="store-success store-panel" role="status">
-        {{ store.publicationNotice.name }} se ha publicado.
+        {{ store.publicationNotice.name }} se envió a revisión.
         <RouterLink class="store-link" :to="`/developer/applications/${store.publicationNotice.id}`"
           >Ver aplicación →</RouterLink
         ><button

@@ -2,7 +2,7 @@
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from '@/stores/store'
-import { dateLabel } from '@/lib/store'
+import { dateLabel, money } from '@/lib/store'
 import StoreShell from '@/components/store/StoreShell.vue'
 import StoreState from '@/components/store/StoreState.vue'
 import StorePagination from '@/components/store/StorePagination.vue'
@@ -23,7 +23,14 @@ function page(value: number) {
 </script>
 
 <template>
-  <StoreShell title="Mi biblioteca">
+  <StoreShell
+    title="Mi biblioteca"
+    :subtitle="
+      bundle
+        ? `${bundle.summary.downloads_count.toLocaleString('es')} aplicaciones en tu biblioteca · ${money(bundle.summary.total_spent)} gastados`
+        : undefined
+    "
+  >
     <StoreState :loading="store.library.loading" :error="store.library.error" @retry="load" />
     <section v-if="bundle && !store.library.loading" class="store-library">
       <div class="store-section-heading">
@@ -48,9 +55,14 @@ function page(value: number) {
               <RouterLink :to="`/store/${item.application_id}`"
                 ><h3>{{ item.application.name }}</h3></RouterLink
               >
-              <p class="store-muted">Instalada · {{ dateLabel(item.downloaded_at) }}</p>
+              <p class="store-muted">
+                {{ item.is_purchase ? `Compra · ${money(item.price_paid)}` : 'Descarga · Gratis' }}
+                · {{ dateLabel(item.downloaded_at) }}
+              </p>
             </div>
-            <span class="store-badge store-status-approved">INSTALADA</span>
+            <span class="store-badge store-status-approved">{{
+              item.is_purchase ? 'COMPRADA' : 'INSTALADA'
+            }}</span>
             <RouterLink
               :to="`/store/${item.application_id}#reviews`"
               class="store-link store-library-review"

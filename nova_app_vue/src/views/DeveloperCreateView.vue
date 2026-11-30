@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useStore } from '@/stores/store'
+import { useAuthStore } from '@/stores/auth'
 import StoreShell from '@/components/store/StoreShell.vue'
 import StoreState from '@/components/store/StoreState.vue'
 import PublicationForm from '@/components/store/PublicationForm.vue'
+import ActivationBanner from '@/components/panel/ActivationBanner.vue'
 
 const store = useStore()
+const auth = useAuthStore()
+const activated = computed(() => !!auth.user?.developer_profile?.is_activated)
 onMounted(() => {
   store.clearAction()
   void store.loadCategories()
@@ -13,7 +17,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <StoreShell title="Publicar app" subtitle="Dale vida a tu próxima idea en AppNova.">
+  <StoreShell
+    title="Nueva aplicación"
+    subtitle="Completa todos los campos antes de enviar a revisión."
+  >
+    <ActivationBanner v-if="!activated" />
     <StoreState
       :loading="store.categories.loading"
       :error="store.categories.error"
@@ -22,6 +30,7 @@ onMounted(() => {
     <PublicationForm
       v-if="store.categories.data && !store.categories.loading"
       :categories="store.categories.data.categories"
+      :disabled="!activated"
     />
   </StoreShell>
 </template>

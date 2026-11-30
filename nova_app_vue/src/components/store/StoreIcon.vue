@@ -16,6 +16,15 @@ const paths: Record<string, string> = {
   image: 'M3 3h18v18H3z m0 13 5-5 5 5 3-3 5 5 M8 7h.01',
   spark: 'm12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z',
   chart: 'M3 3v18h18 M7 16v-4 m5 4V8 m5 8V5',
+  card: 'M3 5h18v14H3z M3 10h18 M7 15h3',
+  users:
+    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
+  clock: 'M12 7v5l3 3 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+  close: 'M6 6l12 12 M18 6 6 18',
+  dollar: 'M12 2v20 M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+  edit: 'M4 20h4L20 8l-4-4L4 16z M14 6l4 4',
+  send: 'm22 2-7 20-4-9-9-4Z M22 2 11 13',
+  shield: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z m-3 9 2 2 4-4',
 }
 </script>
 <template>

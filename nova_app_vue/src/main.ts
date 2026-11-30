@@ -5,6 +5,7 @@ import App from './App.vue'
 import router from './router'
 import './assets/main.css'
 import './assets/store.css'
+import './assets/panel.css'
 
 const app = createApp(App)
 

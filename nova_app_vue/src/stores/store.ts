@@ -241,7 +241,7 @@ export const useStore = defineStore('store', () => {
     form.append('icon', input.icon)
     input.screenshots.forEach((file) => form.append('screenshots[]', file))
     const result = await mutate(() =>
-      apiRequest<ApplicationDetailBundle>('/api/v1/developer/applications', {
+      apiRequest<DeveloperApplicationBundle>('/api/v1/developer/applications', {
         method: 'POST',
         body: form,
       }),

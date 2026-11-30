@@ -59,6 +59,9 @@ const app: StoreApplication = {
   is_free: true,
   status: 'approved',
   published_at: '2026-10-25T12:00:00Z',
+  rejection_reason: null,
+  submitted_at: '2026-10-24T12:00:00Z',
+  reviewed_at: '2026-10-25T12:00:00Z',
   category: { id: 1, name: 'Productividad', slug: 'productividad' },
   developer: { id: 3, company_name: 'Estudio' },
   screenshots: [1, 2, 3, 4].map((position) => ({ position, url: `/image-${position}.png` })),
@@ -76,6 +79,7 @@ function detail(installed = false): ApplicationDetailBundle {
     own_review: null,
     similar: [],
     same_developer: [],
+    paypal: { client_id: null, currency: 'USD', configured: false },
   }
 }
 function catalogue(name = 'Notas'): CatalogueBundle {
@@ -92,10 +96,26 @@ function developerBundle(): DeveloperBundle {
     summary: {
       applications_count: 13,
       published_count: 10,
+      pending_count: 1,
       downloads_count: 1234,
       reviews_count: 0,
       average_rating: null,
+      gross_revenue: '12.50',
+      commission: '0.38',
+      net_revenue: '12.12',
+      sales_count: 2,
+      commission_rate: 0.03,
     },
+    account: {
+      company_name: 'Estudio',
+      payment_status: 'paid',
+      activated_at: '2026-10-01T00:00:00Z',
+      is_activated: true,
+    },
+    monthly_revenue: [
+      { month: '2026-10', gross: '0.00', net: '0.00' },
+      { month: '2026-11', gross: '12.50', net: '12.12' },
+    ],
   }
 }
 function deferred<T>() {
@@ -124,6 +144,8 @@ function libraryBundle(): LibraryBundle {
           downloaded_at: '2026-10-25',
           application: { ...app, installed: true },
           available: true,
+          price_paid: '0.00',
+          is_purchase: false,
         },
         {
           id: 2,
@@ -131,11 +153,13 @@ function libraryBundle(): LibraryBundle {
           downloaded_at: '2026-10-24',
           application: null,
           available: false,
+          price_paid: '0.00',
+          is_purchase: false,
         },
       ],
       meta: { ...meta, total: 13, last_page: 2 },
     },
-    summary: { downloads_count: 13 },
+    summary: { downloads_count: 13, total_spent: '0.00' },
   }
 }
 function mockPreviews() {
@@ -495,7 +519,7 @@ describe('interacciones de las vistas', () => {
       expect(items).toHaveLength(2)
       expect(items[0]!.get('h3').text()).toBe('Notas')
       expect(items[0]!.find('.store-app-icon').exists()).toBe(true)
-      expect(items[0]!.get('.store-muted').text()).toContain('Instalada ·')
+      expect(items[0]!.get('.store-muted').text()).toContain('Descarga · Gratis ·')
       expect(items[0]!.get('a').attributes('href')).toBe('/store/42')
       expect(items[0]!.get('.store-library-review').attributes('href')).toBe('/store/42#reviews')
       expect(items[1]!.text()).toContain('Aplicación no disponible')
@@ -551,14 +575,14 @@ describe('interacciones de las vistas', () => {
     },
   )
 
-  it.each([null, 4.2])(
-    'limita el dashboard a cuatro estadísticas reales (media %s) y la lista propia paginada',
-    async (average) => {
+  it.each([true, false])(
+    'muestra ingresos, aviso de activación (activada %s) y la lista propia paginada',
+    async (activated) => {
       const pinia = createPinia()
       useAuthStore(pinia).user = { ...user, role: 'developer' }
       const bundle = developerBundle()
-      bundle.summary.average_rating = average
-      bundle.summary.reviews_count = average === null ? 0 : 7
+      bundle.account.is_activated = activated
+      bundle.account.payment_status = activated ? 'paid' : 'pending'
       vi.mocked(apiRequest).mockResolvedValue(bundle)
       const viewRouter = createRouter({
         history: createMemoryHistory(),
@@ -570,25 +594,27 @@ describe('interacciones de las vistas', () => {
       expect(wrapper.findAll('.store-stats article strong').map((node) => node.text())).toEqual([
         '13',
         '1234',
-        average === null ? '—' : '4.2',
-        '—',
+        '$12,50',
+        '$12,12',
       ])
-      expect(wrapper.get('.store-stats').text()).toContain(
-        average === null ? 'Sin valoraciones' : '7 reseñas recibidas',
-      )
-      expect(wrapper.get('.store-stats').text()).toContain('Próximamente')
+      expect(wrapper.get('.store-stats').text()).toContain('−3% comisión')
+      expect(wrapper.get('.store-dark-card').text()).toContain('Liquidación de Nov')
+      expect(wrapper.text().includes('Activa tu cuenta de desarrollador')).toBe(!activated)
       expect(wrapper.find('form').exists()).toBe(false)
-      expect(wrapper.find('.store-payment-card').exists()).toBe(false)
       expect(wrapper.get('.store-own-app').text()).toContain('Notas')
       expect(wrapper.findAll('.store-nav a').map((node) => node.text())).toEqual([
-        'Dashboard',
+        'Resumen',
         'Publicar app',
+        'Suscripción',
         'Biblioteca',
+        'Compras',
         'Mi cuenta',
       ])
-      expect(wrapper.get('.store-section-heading a').attributes('href')).toBe(
-        '/developer/applications/create',
-      )
+      expect(
+        wrapper
+          .findAll('.store-developer-apps .store-section-heading a')
+          .map((node) => node.attributes('href')),
+      ).toEqual(activated ? ['/developer/applications/create'] : [])
       await wrapper.findAll('.store-pagination button')[1]!.trigger('click')
       await flushPromises()
       expect(viewRouter.currentRoute.value.query.page).toBe('2')
@@ -626,7 +652,7 @@ describe('interacciones de las vistas', () => {
   })
 
   it.each(['user', 'developer'] as const)(
-    'muestra PayPal desactivado solo en el perfil developer, no en %s',
+    'muestra la suscripción de desarrollador solo en el perfil developer, no en %s',
     async (role) => {
       const pinia = createPinia()
       useAuthStore(pinia).user = { ...user, role }
@@ -648,11 +674,9 @@ describe('interacciones de las vistas', () => {
       await flushPromises()
       expect(wrapper.find('.store-payment-card').exists()).toBe(role === 'developer')
       expect(
-        wrapper.findAll('.store-payment-card button').map((node) => node.attributes('disabled')),
-      ).toEqual(role === 'developer' ? [''] : [])
-      expect(
         wrapper.findAll('.store-payment-card a').map((node) => node.attributes('href')),
-      ).toEqual(role === 'developer' ? ['/developer/applications/create'] : [])
+      ).toEqual(role === 'developer' ? ['/developer/account'] : [])
+      expect(wrapper.text().includes('Activar con PayPal')).toBe(role === 'developer')
       expect(wrapper.get('.store-nav [aria-current="page"]').text()).toBe('Mi cuenta')
       expect(wrapper.find('.store-library-list').exists()).toBe(false)
       expect(wrapper.find('#library').exists()).toBe(false)
@@ -1042,7 +1066,7 @@ describe('interacciones de las vistas', () => {
     wrapper.unmount()
   })
 
-  it('muestra exactamente cuatro capturas y bloquea compras y reseñas sin instalación', async () => {
+  it('muestra exactamente cuatro capturas y pide sesión para comprar sin reseñas', async () => {
     const bundle = detail()
     bundle.application = { ...app, is_free: false, price: '4.99' }
     vi.mocked(apiRequest).mockResolvedValue(bundle)
@@ -1054,8 +1078,10 @@ describe('interacciones de las vistas', () => {
     const wrapper = mount(ApplicationView, { global: { plugins: [createPinia(), viewRouter] } })
     await flushPromises()
     expect(wrapper.findAll('.store-screenshots img')).toHaveLength(4)
-    expect(wrapper.get('.store-install-action button').attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('Compras próximamente')
+    expect(wrapper.get('.store-install-action a').text()).toContain('Comprar · $4,99')
+    expect(wrapper.get('.store-install-action a').attributes('href')).toContain('/login')
+    expect(wrapper.text()).toContain('Inicia sesión para comprar')
+    expect(wrapper.find('.store-checkout').exists()).toBe(false)
     expect(wrapper.find('textarea').exists()).toBe(false)
     expect(wrapper.text()).toContain('Sin valoraciones')
     wrapper.unmount()

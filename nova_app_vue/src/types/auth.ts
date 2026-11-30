@@ -4,6 +4,7 @@ export interface DeveloperProfile {
   company_name: string
   payment_status: 'pending' | 'paid' | 'failed' | 'refunded'
   activated_at: string | null
+  is_activated: boolean
 }
 
 export interface User {

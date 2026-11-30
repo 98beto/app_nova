@@ -15,6 +15,9 @@ const route = useRoute()
 const router = useRouter()
 const store = useStore()
 const bundle = computed(() => store.profile.data)
+const developerPaid = computed(
+  () => bundle.value?.profile.developer_profile?.payment_status === 'paid',
+)
 const editing = ref(false)
 const saved = ref(false)
 const captureOperation = useRouteOperation()
@@ -190,19 +193,25 @@ async function logout() {
         </div>
       </form>
       <section v-if="bundle.profile.role === 'developer'" class="store-payment-card store-panel">
-        <div class="store-stat-icon"><StoreIcon name="grid" /></div>
+        <div class="store-stat-icon"><StoreIcon name="shield" /></div>
         <div>
-          <span class="store-badge">PRÓXIMAMENTE</span>
-          <h2>PayPal</h2>
-          <p class="store-muted">
-            Los pagos estarán disponibles en una próxima actualización. Ya puedes publicar tus
-            aplicaciones.
-          </p>
-          <RouterLink to="/developer/applications/create" class="store-link"
-            >Publicar app →</RouterLink
+          <span
+            class="store-badge"
+            :class="developerPaid ? 'store-status-completed' : 'store-status-pending'"
+            >{{ developerPaid ? 'ACTIVADA' : 'PAGO PENDIENTE' }}</span
           >
+          <h2>Suscripción de desarrollador</h2>
+          <p class="store-muted">
+            {{
+              developerPaid
+                ? 'Tu pago único con PayPal Sandbox está confirmado. Ya puedes publicar aplicaciones.'
+                : 'Realiza el pago único con PayPal Sandbox para poder publicar aplicaciones.'
+            }}
+          </p>
         </div>
-        <button class="store-button store-button-secondary" disabled>Pagos no disponibles</button>
+        <RouterLink to="/developer/account" class="store-button store-button-secondary">{{
+          developerPaid ? 'Ver suscripción' : 'Activar con PayPal'
+        }}</RouterLink>
       </section>
       <section class="store-profile-summary">
         <div class="store-panel">

@@ -3,7 +3,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from '@/stores/store'
 import { useAuthStore } from '@/stores/auth'
-import { ratingLabel } from '@/lib/store'
+import { money, ratingLabel } from '@/lib/store'
+import PayPalCheckout from '@/components/panel/PayPalCheckout.vue'
 import StoreShell from '@/components/store/StoreShell.vue'
 import ApplicationPresentation from '@/components/store/ApplicationPresentation.vue'
 import AppCard from '@/components/store/AppCard.vue'
@@ -18,6 +19,20 @@ const router = useRouter()
 const store = useStore()
 const auth = useAuthStore()
 const bundle = computed(() => store.detail.data)
+const buying = ref(false)
+const purchased = ref(false)
+const canBuy = computed(
+  () => !!auth.user && auth.user.status === 'active' && auth.user.role !== 'admin',
+)
+function toggleCheckout() {
+  purchased.value = false
+  buying.value = !buying.value
+}
+async function purchaseCaptured() {
+  await load()
+  buying.value = false
+  purchased.value = true
+}
 const form = reactive({ rating: 5, body: '' })
 const saved = ref(false)
 const captureOperation = useRouteOperation()
@@ -38,6 +53,8 @@ watch(
   () => {
     store.clearAction()
     saved.value = false
+    buying.value = false
+    purchased.value = false
     void load()
   },
   { immediate: true },
@@ -71,23 +88,44 @@ function page(value: number) {
       @retry="load" /><template v-if="bundle && !store.detail.loading"
       ><ApplicationPresentation :application="bundle.application"
         ><template #action
-          ><button v-if="!bundle.application.is_free" class="store-button" disabled>
-            Compras próximamente</button
+          ><button
+            v-if="!bundle.application.is_free && !bundle.application.installed && canBuy"
+            class="store-button"
+            :aria-expanded="buying"
+            @click="toggleCheckout"
+          >
+            <StoreIcon name="card" />{{
+              buying ? 'Cancelar compra' : `Comprar · ${money(bundle.application.price)}`
+            }}</button
+          ><template
+            v-else-if="!bundle.application.is_free && !bundle.application.installed && !auth.user"
+            ><RouterLink
+              :to="{ path: '/login', query: { redirect: route.fullPath } }"
+              class="store-button"
+              ><StoreIcon name="card" />Comprar · {{ money(bundle.application.price) }}</RouterLink
+            ><span class="store-muted store-small">Inicia sesión para comprar</span></template
           ><button
             v-else
             class="store-button"
-            :disabled="bundle.application.installed || store.saving || auth.user?.role === 'admin'"
+            :disabled="
+              bundle.application.installed ||
+              !bundle.application.is_free ||
+              store.saving ||
+              auth.user?.role === 'admin'
+            "
             :aria-describedby="acquisitionError ? 'store-acquisition-error' : undefined"
             @click="store.install"
           >
             <StoreIcon :name="bundle.application.installed ? 'check' : 'download'" />{{
               bundle.application.installed
                 ? 'Instalada'
-                : store.saving &&
-                    store.progress > 0 &&
-                    store.progressApplicationId === bundle.application.id
-                  ? 'Instalando…'
-                  : 'Instalar gratis'
+                : !bundle.application.is_free
+                  ? 'Compra no disponible'
+                  : store.saving &&
+                      store.progress > 0 &&
+                      store.progressApplicationId === bundle.application.id
+                    ? 'Instalando…'
+                    : 'Instalar gratis'
             }}</button
           ><span v-if="!auth.user && bundle.application.is_free" class="store-muted store-small"
             >Inicia sesión para instalar</span
@@ -102,6 +140,21 @@ function page(value: number) {
           </p></template
         ></ApplicationPresentation
       >
+      <section v-if="buying && !bundle.application.installed" class="store-panel store-checkout">
+        <h3>Comprar {{ bundle.application.name }}</h3>
+        <p class="store-muted store-small">
+          Total: {{ money(bundle.application.price) }} {{ bundle.paypal.currency }}. Al confirmar el
+          pago la aplicación se añadirá a tu biblioteca.
+        </p>
+        <PayPalCheckout
+          :config="bundle.paypal"
+          :start-path="`/api/v1/applications/${bundle.application.id}/purchase`"
+          @captured="purchaseCaptured"
+        />
+      </section>
+      <p v-if="purchased" class="store-success store-panel" role="status">
+        Pago exitoso. {{ bundle.application.name }} se añadió a tu biblioteca.
+      </p>
       <div
         v-if="store.progress > 0 && store.progressApplicationId === bundle.application.id"
         class="store-install-progress"
