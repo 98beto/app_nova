@@ -18,13 +18,13 @@ use Illuminate\Support\Str;
 
 class DemoStoreSeeder extends Seeder
 {
-    /** Demo credentials used only in local and testing environments. */
+    /** Demo credentials used in local/testing or when explicitly enabled. */
     public const string PASSWORD = 'AppNova-demo-2026!';
 
     public function run(): void
     {
-        if (! app()->environment(['local', 'testing'])) {
-            $this->command->warn('DemoStoreSeeder only runs in local/testing environments.');
+        if (! app()->environment(['local', 'testing']) && ! config('demo.seed', false)) {
+            $this->command->warn('DemoStoreSeeder requires local/testing or SEED_DEMO_DATA=true.');
 
             return;
         }

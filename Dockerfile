@@ -7,7 +7,9 @@ FROM php:8.5-fpm-bookworm AS php-base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libgmp-dev libicu-dev libonig-dev libpq-dev libzip-dev unzip \
-    && docker-php-ext-install -j"$(nproc)" bcmath gmp intl mbstring pdo_pgsql zip \
+        libpng-dev libjpeg62-turbo-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install -j"$(nproc)" bcmath gd gmp intl mbstring pdo_pgsql zip \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /var/www/html
@@ -34,7 +36,7 @@ WORKDIR /app
 COPY nova_app_vue/package.json nova_app_vue/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY nova_app_vue/ ./
-ARG VITE_API_URL=http://localhost:8000
+ARG VITE_API_URL=http://localhost:8500
 RUN pnpm run build
 
 FROM php-base AS php
@@ -42,7 +44,8 @@ COPY php-production.ini /usr/local/etc/php/conf.d/app.ini
 COPY --from=laravel-dependencies --chown=www-data:www-data /var/www/html/ ./
 COPY --from=laravel-build --chown=www-data:www-data /var/www/html/public/build/ ./public/build/
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/app-entrypoint
-RUN ln -s /var/www/html/storage/app/public public/storage
+RUN ln -s /var/www/html/storage/app/public public/storage \
+    && chown -R www-data:www-data storage bootstrap/cache
 USER www-data
 ENTRYPOINT ["app-entrypoint"]
 CMD ["php-fpm"]
@@ -53,5 +56,6 @@ COPY --from=laravel-dependencies /var/www/html/public/ /var/www/html/public/
 COPY --from=laravel-build /var/www/html/public/build/ /var/www/html/public/build/
 COPY --from=vue-build /app/dist/ /usr/share/nginx/html/
 RUN mkdir -p /var/www/html/storage/app/public \
-    && ln -s /var/www/html/storage/app/public /var/www/html/public/storage
+    && ln -s /var/www/html/storage/app/public /var/www/html/public/storage \
+    && chown -R 33:33 /var/www/html/storage
 EXPOSE 80 81

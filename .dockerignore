@@ -26,3 +26,10 @@ nova_app/storage
 nova_app/resources/js/actions
 nova_app/resources/js/routes
 nova_app/resources/js/wayfinder
+dist-vps
+**/__pycache__
+**/*.py[cod]
+**/*.sqlite
+**/*.sqlite-*
+**/*.sqlite3
+**/*.sqlite3-*

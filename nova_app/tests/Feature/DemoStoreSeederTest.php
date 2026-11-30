@@ -196,13 +196,72 @@ test('compressed images that expand beyond the cache limit are normalized once a
 test('demo seeder refuses production before making database or network changes', function () {
     Http::fake();
     app()->detectEnvironment(fn () => 'production');
+    config(['app.env' => 'production', 'app.debug' => false, 'demo.seed' => false]);
     try {
         $this->artisan('db:seed', ['--class' => DemoStoreSeeder::class, '--force' => true, '--no-interaction' => true])
-            ->expectsOutputToContain('DemoStoreSeeder only runs in local/testing environments.')
+            ->expectsOutputToContain('DemoStoreSeeder requires local/testing or SEED_DEMO_DATA=true.')
             ->assertSuccessful();
         expect(User::query()->count())->toBe(0);
         expect(Application::query()->count())->toBe(0);
+        expect(DB::table('categories')->count())->toBe(0);
+        expect(Storage::disk('public')->allFiles('demo-store'))->toBeEmpty();
         Http::assertNothingSent();
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
+});
+
+test('default production seeding skips demo data without explicit opt-in', function () {
+    Http::fake();
+    app()->detectEnvironment(fn () => 'production');
+    config(['app.env' => 'production', 'app.debug' => false, 'demo.seed' => false, 'admin.name' => 'Admin', 'admin.email' => 'admin@example.com', 'admin.password' => 'StrongPassword123!']);
+
+    try {
+        $this->artisan('db:seed', ['--force' => true, '--no-interaction' => true])->assertSuccessful();
+
+        $this->assertDatabaseHas('users', ['email' => 'admin@example.com', 'role' => 'admin']);
+        expect(DB::table('categories')->count())->toBe(5);
+        expect(User::query()->where('email', 'like', '%@appnova.test')->count())->toBe(0);
+        expect(DeveloperProfile::query()->count())->toBe(0);
+        expect(Application::query()->count())->toBe(0);
+        expect(Download::query()->count())->toBe(0);
+        expect(Review::query()->count())->toBe(0);
+        expect(Storage::disk('public')->allFiles('demo-store'))->toBeEmpty();
+        Http::assertNothingSent();
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
+});
+
+test('production opt-in seeds demo data through the default seeder without duplicating or overwriting it', function () {
+    Http::fake(['*' => Http::response('offline', 503)]);
+    app()->detectEnvironment(fn () => 'production');
+    config(['app.env' => 'production', 'app.debug' => false, 'demo.seed' => true]);
+
+    try {
+        $this->artisan('db:seed', ['--force' => true, '--no-interaction' => true])->assertSuccessful();
+
+        expect(User::query()->where('email', 'like', '%@appnova.test')->count())->toBe(20);
+        expect(DeveloperProfile::query()->count())->toBe(5);
+        expect(Application::query()->where('slug', 'like', 'demo-%')->count())->toBe(20);
+        $edited = Application::query()->where('slug', 'demo-lista-serena')->firstOrFail();
+        $edited->update(['name' => 'Mi versión', 'description' => 'Descripción personalizada.']);
+        $snapshot = [];
+        foreach (['users', 'developer_profiles', 'applications', 'application_screenshots', 'downloads', 'reviews', 'review_likes'] as $table) {
+            $snapshot[$table] = DB::table($table)->get()->toJson();
+        }
+        $files = collect(Storage::disk('public')->allFiles('demo-store'))->mapWithKeys(fn ($path) => [$path => hash('sha256', Storage::disk('public')->get($path))])->all();
+
+        $this->travel(1)->days();
+        $this->artisan('db:seed', ['--force' => true, '--no-interaction' => true])->assertSuccessful();
+
+        foreach ($snapshot as $table => $rows) {
+            expect(DB::table($table)->get()->toJson())->toBe($rows);
+        }
+        expect(collect(Storage::disk('public')->allFiles('demo-store'))->mapWithKeys(fn ($path) => [$path => hash('sha256', Storage::disk('public')->get($path))])->all())->toBe($files);
+        Http::assertSentCount(1);
+        expect(app()->environment())->toBe('production');
+        expect(config('app.debug'))->toBeFalse();
     } finally {
         app()->detectEnvironment(fn () => 'testing');
     }

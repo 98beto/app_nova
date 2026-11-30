@@ -17,7 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call(AdminUserSeeder::class);
         $this->call(CategorySeeder::class);
 
-        if (app()->environment(['local', 'testing'])) {
+        if (app()->environment(['local', 'testing']) || config('demo.seed', false)) {
             $this->call(DemoStoreSeeder::class);
         }
     }

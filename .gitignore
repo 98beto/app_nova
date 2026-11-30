@@ -1,1 +1,9 @@
 /.env
+/.env.vps
+/dist-vps/
+**/__pycache__/
+*.py[cod]
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
