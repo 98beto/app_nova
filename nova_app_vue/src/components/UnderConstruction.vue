@@ -8,7 +8,9 @@ defineEmits<{ logout: [] }>()
 <template>
   <main class="placeholder-shell">
     <nav>
-      <AppLogo /><button type="button" class="text-button" @click="$emit('logout')">Cerrar sesión</button>
+      <AppLogo /><button type="button" class="text-button" @click="$emit('logout')">
+        Cerrar sesión
+      </button>
     </nav>
     <p v-if="message" class="form-alert placeholder-alert" role="alert">{{ message }}</p>
     <section>

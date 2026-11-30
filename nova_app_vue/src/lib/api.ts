@@ -59,7 +59,11 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    throw new ApiError(response.status, payload.message ?? 'No se pudo completar la solicitud.', payload.errors)
+    throw new ApiError(
+      response.status,
+      payload.message ?? 'No se pudo completar la solicitud.',
+      payload.errors,
+    )
   }
 
   return payload as T
