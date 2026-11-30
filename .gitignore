@@ -1,6 +1,13 @@
 /.env
+
+# Despliegue en VPS: solo local, no se versiona.
 /.env.vps
+/.env.vps.example
 /dist-vps/
+/build-vps.py
+/compose.vps.yml
+/deploy-vps.sh
+
 **/__pycache__/
 *.py[cod]
 *.sqlite
