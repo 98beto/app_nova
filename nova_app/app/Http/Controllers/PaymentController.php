@@ -32,13 +32,13 @@ class PaymentController extends Controller
     {
         $payment = $start->purchase($request->user(), $application);
 
-        return response()->json(['payment' => (new PaymentResource($payment->load('application.category')))->resolve($request)], 201);
+        return response()->json(['payment' => (new PaymentResource($payment->load(['application.category', 'promotion'])))->resolve($request)], 201);
     }
 
     public function capture(Request $request, Payment $payment, CapturePayment $capture, StoreQuery $query): JsonResponse
     {
         abort_unless($payment->user_id === $request->user()->id, 404);
-        $payment = $capture($payment)->load('application.category');
+        $payment = $capture($payment)->load(['application.category', 'promotion']);
         $data = ['payment' => (new PaymentResource($payment))->resolve($request)];
 
         return response()->json($data + ($payment->purpose === PaymentPurpose::DeveloperActivation

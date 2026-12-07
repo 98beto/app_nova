@@ -93,6 +93,20 @@ export type ApplicationDetailBundle = {
     similar: StoreApplication[];
     same_developer: StoreApplication[];
     paypal: PayPalConfig;
+    /** Best running promotion assigned to the signed-in user; null when none applies or the app is installed. */
+    promotion: PromotionOffer | null;
+};
+
+/** Server-computed discount for one paid application. Decimal strings. */
+export type PromotionOffer = {
+    id: number;
+    name: string;
+    message: string | null;
+    discount_label: string;
+    price: string;
+    discount: string;
+    final_price: string;
+    ends_at: string;
 };
 
 export type DeveloperAccountSummary = {
@@ -116,6 +130,9 @@ export type Payment = {
     amount: string;
     currency: string;
     provider_order_id: string | null;
+    /** Promotion discount already subtracted from amount; "0.00" without promotion. */
+    discount_amount: string;
+    promotion: { id: number; name: string } | null;
     paid_at: string | null;
     created_at: string | null;
     application: {
@@ -149,6 +166,7 @@ export type PurchasesBundle = {
         total_spent: string;
         purchases_count: number;
         free_downloads_count: number;
+        total_saved: string;
         currency: string;
     };
 };
@@ -278,6 +296,79 @@ export type AdminUsersBundle = {
     };
 };
 
+export type PromotionStatus = 'running' | 'scheduled' | 'expired' | 'inactive';
+
+export type AdminPromotion = {
+    id: number;
+    name: string;
+    message: string | null;
+    code: string;
+    discount_type: 'percentage' | 'fixed';
+    discount_value: string;
+    discount_label: string;
+    all_applications: boolean;
+    applications: { id: number; name: string }[];
+    audience: 'random' | 'selected' | 'segment';
+    audience_rules: Record<string, number | string | null> | null;
+    starts_at: string;
+    ends_at: string;
+    max_redemptions: number | null;
+    is_active: boolean;
+    status: PromotionStatus;
+    users_count: number;
+    redemptions_count: number;
+    discount_total: string;
+};
+
+/** admin/Promotions; GET /api/v1/admin/promotions. POST returns it with `promotion` (201). */
+export type AdminPromotionsBundle = {
+    promotions: Page<AdminPromotion>;
+    summary: {
+        running: number;
+        total: number;
+        redemptions: number;
+        discount_total: string;
+    };
+    options: {
+        applications: { id: number; name: string; price: string }[];
+        categories: Category[];
+        genders: { value: string; label: string }[];
+        eligible_users: number;
+    };
+};
+
+export type PromotionInput = {
+    name: string;
+    message: string;
+    discount_type: 'percentage' | 'fixed';
+    discount_value: string;
+    starts_at: string;
+    ends_at: string;
+    max_redemptions: string;
+    all_applications: boolean;
+    application_ids: number[];
+    audience: 'random' | 'selected' | 'segment';
+    percentage: string;
+    user_ids: number[];
+    gender: string;
+    age_min: string;
+    age_max: string;
+    category_id: string;
+};
+
+export type ReportKey =
+    | 'finanzas'
+    | 'descargas'
+    | 'usuarios'
+    | 'moderacion'
+    | 'promociones';
+
+/** admin/Reports; GET /api/v1/admin/reports. Files: GET .../reports/{key}?from&to (xlsx). */
+export type AdminReportsBundle = {
+    reports: { key: ReportKey; title: string; description: string }[];
+    range: { from: string; to: string };
+};
+
 export type StoreProfile = {
     id: number;
     name: string;
@@ -298,7 +389,33 @@ export type StoreProfile = {
 export type ProfileBundle = {
     profile: StoreProfile;
     reviews: Page<StoreReview>;
-    summary: { downloads_count: number; reviews_count: number };
+    summary: {
+        downloads_count: number;
+        reviews_count: number;
+        total_spent: string;
+        total_saved: string;
+    };
+    promotions: UserPromotions;
+};
+
+/** Promotions assigned to the user that are still usable, and the ones already redeemed. */
+export type UserPromotions = {
+    available: {
+        id: number;
+        name: string;
+        message: string | null;
+        discount_label: string;
+        ends_at: string;
+        all_applications: boolean;
+        applications: { id: number; name: string }[];
+    }[];
+    redeemed: {
+        id: number;
+        promotion: string;
+        discount_amount: string;
+        redeemed_at: string;
+        application: { id: number; name: string };
+    }[];
 };
 
 /** library/Index; GET /api/v1/library. Paginated with library_page, 12 rows per page. */
@@ -312,6 +429,7 @@ export type LibraryBundle = {
         /** Decimal string; 0.00 for free installs. */
         price_paid: string;
         is_purchase: boolean;
+        promotion: { name: string; discount_amount: string } | null;
     }>;
     summary: { downloads_count: number; total_spent: string };
 };

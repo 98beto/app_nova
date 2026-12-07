@@ -9,6 +9,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -50,6 +51,18 @@ class User extends Authenticatable
     public function downloads(): HasMany
     {
         return $this->hasMany(Download::class);
+    }
+
+    /** @return BelongsToMany<Promotion, $this> */
+    public function promotions(): BelongsToMany
+    {
+        return $this->belongsToMany(Promotion::class, 'promotion_users')->withPivot('assigned_at');
+    }
+
+    /** @return HasMany<PromotionRedemption, $this> */
+    public function promotionRedemptions(): HasMany
+    {
+        return $this->hasMany(PromotionRedemption::class);
     }
 
     /** @return HasMany<Payment, $this> */

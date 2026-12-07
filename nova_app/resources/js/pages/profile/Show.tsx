@@ -1,5 +1,6 @@
 import { Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
+import { money } from '@/components/PanelUI';
 import {
     Avatar,
     Empty,
@@ -11,17 +12,24 @@ import {
     Section,
     StoreIcon,
     StoreLayout,
+    date,
     number,
     useStoreFeedback,
 } from '@/components/StoreUI';
 import { logout } from '@/routes';
 import { account, dashboard } from '@/routes/developer';
 import { index as libraryIndex } from '@/routes/library';
+import { index as purchasesIndex } from '@/routes/purchases';
 import { update } from '@/routes/profile';
 import { show } from '@/routes/store';
 import type { ProfileBundle } from '@/types/store';
 
-export default function Show({ profile, reviews, summary }: ProfileBundle) {
+export default function Show({
+    profile,
+    reviews,
+    summary,
+    promotions,
+}: ProfileBundle) {
     const initialData = {
         name: profile.name,
         email: profile.email,
@@ -282,7 +290,100 @@ export default function Show({ profile, reviews, summary }: ProfileBundle) {
                     <strong>{number(summary.reviews_count)}</strong>
                     <span>Experiencias compartidas</span>
                 </div>
+                <Link href={purchasesIndex()} className="store-panel">
+                    <StoreIcon name="dollar" />
+                    <strong>{money(summary.total_spent)}</strong>
+                    <span>Dinero gastado</span>
+                </Link>
+                <div className="store-panel">
+                    <StoreIcon name="spark" />
+                    <strong>{money(summary.total_saved)}</strong>
+                    <span>Ahorrado con promociones</span>
+                </div>
             </section>
+            <Section
+                title="Mis promociones"
+                id="my-promotions"
+                className="store-related"
+                action={
+                    <span className="store-muted store-small">
+                        Se aplican solas al comprar
+                    </span>
+                }
+            >
+                {promotions.available.length ? (
+                    <ul className="store-promo-list">
+                        {promotions.available.map((promotion) => (
+                            <li key={promotion.id} className="store-panel">
+                                <span className="store-stat-icon store-amber">
+                                    <StoreIcon name="spark" />
+                                </span>
+                                <span className="store-ranking-name">
+                                    <strong>
+                                        {promotion.name} ·{' '}
+                                        {promotion.discount_label}
+                                    </strong>
+                                    <small>
+                                        {promotion.message
+                                            ? `${promotion.message} · `
+                                            : ''}
+                                        {promotion.all_applications
+                                            ? 'Todas las apps de pago'
+                                            : promotion.applications.map(
+                                                  (app, index) => (
+                                                      <span key={app.id}>
+                                                          {index > 0 && ', '}
+                                                          <Link
+                                                              href={show(
+                                                                  app.id,
+                                                              )}
+                                                          >
+                                                              {app.name}
+                                                          </Link>
+                                                      </span>
+                                                  ),
+                                              )}{' '}
+                                        · Válida hasta {date(promotion.ends_at)}
+                                    </small>
+                                </span>
+                                <span className="store-badge store-status-running">
+                                    DISPONIBLE
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <Empty>No tienes promociones disponibles ahora.</Empty>
+                )}
+                {promotions.redeemed.length > 0 && (
+                    <>
+                        <h3>Promociones usadas</h3>
+                        <ul className="store-promo-list">
+                            {promotions.redeemed.map((item) => (
+                                <li key={item.id} className="store-panel">
+                                    <span className="store-stat-icon store-green">
+                                        <StoreIcon name="check" />
+                                    </span>
+                                    <span className="store-ranking-name">
+                                        <strong>{item.promotion}</strong>
+                                        <small>
+                                            <Link
+                                                href={show(item.application.id)}
+                                            >
+                                                {item.application.name}
+                                            </Link>{' '}
+                                            · {date(item.redeemed_at)}
+                                        </small>
+                                    </span>
+                                    <span className="store-ranking-value">
+                                        −{money(item.discount_amount)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )}
+            </Section>
             <Section
                 title="Mis reseñas"
                 id="my-reviews"

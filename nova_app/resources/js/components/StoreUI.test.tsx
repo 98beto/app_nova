@@ -101,7 +101,9 @@ const bundle: ApplicationDetailBundle = {
     similar: [],
     same_developer: [],
     paypal: { client_id: null, currency: 'USD', configured: false },
+    promotion: null,
 };
+const noPromotions = { available: [], redeemed: [] };
 const ownReview: StoreReview = {
     id: 1,
     application_id: 7,
@@ -347,6 +349,46 @@ describe('store interaction and navigation contracts', () => {
         expect(html).not.toContain('Instalar gratis');
     });
 
+    it('shows the promotional price and banner to an assigned user', () => {
+        page.props.auth.user = user;
+        const promotion = {
+            id: 3,
+            name: 'Semana Productiva',
+            message: '20% en apps seleccionadas',
+            discount_label: '20%',
+            price: '4.99',
+            discount: '1.00',
+            final_price: '3.99',
+            ends_at: '2026-12-13T23:59:00Z',
+        };
+        const html = renderToStaticMarkup(
+            <Show
+                {...bundle}
+                application={{ ...app, is_free: false, price: '4.99' }}
+                promotion={promotion}
+            />,
+        );
+        expect(html).toMatch(
+            /Comprar · <s class="store-price-old">\$4[.,]99<\/s>\$3[.,]99<\/button>/,
+        );
+        expect(html).toContain('<strong>Semana Productiva</strong>');
+        expect(html).toMatch(/Ahorras (<!-- -->)?\$1[.,]00/);
+
+        const free = renderToStaticMarkup(
+            <Show
+                {...bundle}
+                application={{ ...app, is_free: false, price: '4.99' }}
+                promotion={{
+                    ...promotion,
+                    discount: '4.99',
+                    final_price: '0.00',
+                }}
+            />,
+        );
+        expect(free).toContain('Obtener gratis');
+        expect(free).not.toContain('aria-expanded');
+    });
+
     it('requires authentication for free installs and hides likes for guests', () => {
         page.props.auth.user = null;
         const otherReview = { ...ownReview, id: 2, is_own: false };
@@ -502,6 +544,7 @@ describe('store interaction and navigation contracts', () => {
                             available: false,
                             price_paid: '0.00',
                             is_purchase: false,
+                            promotion: null,
                         },
                     ],
                     meta,
@@ -524,7 +567,13 @@ describe('store interaction and navigation contracts', () => {
                 <Profile
                     profile={{ ...user, role }}
                     reviews={{ data: [ownReview], meta }}
-                    summary={{ downloads_count: 13, reviews_count: 1 }}
+                    summary={{
+                        downloads_count: 13,
+                        reviews_count: 1,
+                        total_spent: '0.00',
+                        total_saved: '0.00',
+                    }}
+                    promotions={noPromotions}
                 />,
             );
             expect(html).toContain('href="/library" class="store-panel"');
@@ -565,6 +614,7 @@ describe('store interaction and navigation contracts', () => {
                                 available: true,
                                 price_paid: '0.00',
                                 is_purchase: false,
+                                promotion: null,
                             },
                         ],
                         meta: {
@@ -746,7 +796,13 @@ describe('store interaction and navigation contracts', () => {
                 <Profile
                     profile={{ ...user, role }}
                     reviews={{ data: [], meta }}
-                    summary={{ downloads_count: 0, reviews_count: 0 }}
+                    summary={{
+                        downloads_count: 0,
+                        reviews_count: 0,
+                        total_spent: '0.00',
+                        total_saved: '0.00',
+                    }}
+                    promotions={noPromotions}
                 />,
             );
             if (role === 'developer') {

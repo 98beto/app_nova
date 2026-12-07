@@ -12,6 +12,8 @@ use App\Http\Resources\UserResource;
 use App\Models\Application;
 use App\Models\Download;
 use App\Models\Payment;
+use App\Models\Promotion;
+use App\Models\PromotionRedemption;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -182,6 +184,63 @@ class AdminStatsQuery
                 'developers' => (clone $base)->where('role', UserRole::Developer->value)->count(),
             ],
             'filters' => ['search' => $filters['search'] ?? '', 'filter' => $filter],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function promotions(Request $request): array
+    {
+        $promotions = Promotion::query()->with(['applications' => fn ($applications) => $applications->orderBy('name')])
+            ->withCount(['users', 'redemptions'])->withSum('redemptions as discount_total', 'discount_amount')
+            ->latest('id')->paginate(10)->withQueryString();
+        $eligible = User::query()->where('status', UserStatus::Active->value)->whereIn('role', [UserRole::User->value, UserRole::Developer->value]);
+
+        return [
+            'promotions' => [
+                'data' => array_values($promotions->getCollection()->map(fn (Promotion $promotion): array => $this->promotion($promotion))->all()),
+                'meta' => $this->store->meta($promotions),
+            ],
+            'summary' => [
+                'running' => Promotion::query()->running()->count(),
+                'total' => Promotion::query()->count(),
+                'redemptions' => PromotionRedemption::query()->count(),
+                'discount_total' => $this->store->money(PromotionRedemption::query()->sum('discount_amount')),
+            ],
+            'options' => [
+                'applications' => Application::query()->visible()->where('price', '>', 0)->orderBy('name')->limit(300)->get(['id', 'name', 'price'])
+                    ->map(fn (Application $application): array => ['id' => $application->id, 'name' => $application->name, 'price' => (string) $application->price])->all(),
+                'categories' => $this->store->categories(),
+                'genders' => array_map(fn (string $value, string $label): array => ['value' => $value, 'label' => $label], array_keys(self::GENDERS), self::GENDERS),
+                'eligible_users' => $eligible->count(),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function promotion(Promotion $promotion): array
+    {
+        $status = ! $promotion->is_active ? 'inactive' : ($promotion->starts_at->isFuture() ? 'scheduled' : ($promotion->ends_at->isPast() ? 'expired' : 'running'));
+
+        return [
+            'id' => $promotion->id,
+            'name' => $promotion->name,
+            'message' => $promotion->message,
+            'code' => $promotion->code,
+            'discount_type' => $promotion->discount_type->value,
+            'discount_value' => (string) $promotion->discount_value,
+            'discount_label' => $promotion->discountLabel(),
+            'all_applications' => $promotion->all_applications,
+            'applications' => $promotion->applications->map(fn (Application $application): array => ['id' => $application->id, 'name' => $application->name])->values()->all(),
+            'audience' => $promotion->audience->value,
+            'audience_rules' => $promotion->audience_rules,
+            'starts_at' => $promotion->starts_at->toISOString(),
+            'ends_at' => $promotion->ends_at->toISOString(),
+            'max_redemptions' => $promotion->max_redemptions,
+            'is_active' => $promotion->is_active,
+            'status' => $status,
+            'users_count' => (int) $promotion->getAttribute('users_count'),
+            'redemptions_count' => (int) $promotion->getAttribute('redemptions_count'),
+            'discount_total' => $this->store->money($promotion->getAttribute('discount_total') ?? 0),
         ];
     }
 

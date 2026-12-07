@@ -3,6 +3,8 @@
 use App\Enums\UserRole;
 use App\Http\Controllers\Admin\ApplicationController as AdminApplicationController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\PromotionController as AdminPromotionController;
+use App\Http\Controllers\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
@@ -79,6 +81,11 @@ Route::middleware('auth')->group(function (): void {
             Route::put('/applications/{application}/status', [AdminApplicationController::class, 'moderate'])->name('applications.moderate');
             Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
             Route::patch('/users/{user}', [AdminUserController::class, 'update'])->name('users.update');
+            Route::get('/promotions', [AdminPromotionController::class, 'index'])->name('promotions.index');
+            Route::post('/promotions', [AdminPromotionController::class, 'store'])->name('promotions.store');
+            Route::patch('/promotions/{promotion}', [AdminPromotionController::class, 'update'])->name('promotions.update');
+            Route::get('/reports', [AdminReportController::class, 'index'])->name('reports.index');
+            Route::get('/reports/{report}', [AdminReportController::class, 'download'])->name('reports.download');
         });
     });
 });

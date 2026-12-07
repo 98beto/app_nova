@@ -10,6 +10,7 @@ use App\Models\Application;
 use App\Models\DeveloperProfile;
 use App\Models\Download;
 use App\Models\Payment;
+use App\Models\PromotionRedemption;
 use App\Services\PayPal\PayPalClient;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -127,6 +128,7 @@ class CapturePayment
                     'user_id' => $payment->user_id,
                     'application_id' => $application->id,
                     'payment_id' => $payment->id,
+                    'promotion_id' => $payment->promotion_id,
                     'downloaded_at' => now(),
                     'price_paid' => $payment->amount,
                     ...self::breakdown((string) $payment->amount),
@@ -139,6 +141,15 @@ class CapturePayment
                     'status' => EarningStatus::Available,
                     'available_at' => now(),
                 ]);
+                if ($payment->promotion_id !== null && (float) $payment->discount_amount > 0) {
+                    PromotionRedemption::query()->create([
+                        'promotion_id' => $payment->promotion_id,
+                        'user_id' => $payment->user_id,
+                        'download_id' => $download->id,
+                        'discount_amount' => $payment->discount_amount,
+                        'redeemed_at' => now(),
+                    ]);
+                }
             }
 
             return $payment;

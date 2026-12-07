@@ -7,6 +7,8 @@ use App\Enums\DeveloperPaymentStatus;
 use App\Enums\EarningStatus;
 use App\Enums\PaymentPurpose;
 use App\Enums\PaymentStatus;
+use App\Enums\PromotionAudience;
+use App\Enums\PromotionDiscountType;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Application;
@@ -14,6 +16,7 @@ use App\Models\Category;
 use App\Models\DeveloperProfile;
 use App\Models\Download;
 use App\Models\Payment;
+use App\Models\Promotion;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\DemoStoreMedia;
@@ -128,10 +131,46 @@ class DemoStoreSeeder extends Seeder
                 });
             }
         }
+        $this->promotions($users);
         if ($media->usedFallback) {
             $this->command->warn('Demo media API unavailable or invalid; cached local PNG fallbacks used (no further requests this run).');
         }
         $this->command->info('Demo accounts: dev1..5@appnova.test / user1..15@appnova.test; password: '.self::PASSWORD);
+    }
+
+    /**
+     * Two demo campaigns, created once by the first administrator (skipped when none exists yet).
+     *
+     * @param  array<int, User>  $users
+     */
+    private function promotions(array $users): void
+    {
+        $admin = User::query()->where('role', UserRole::Admin->value)->orderBy('id')->first();
+        if ($admin === null) {
+            return;
+        }
+        $campaigns = [
+            ['code' => 'DEMO-SEMANA-PRODUCTIVA', 'name' => 'Semana Productiva', 'message' => '20% de descuento en todas las apps de pago.',
+                'discount_type' => PromotionDiscountType::Percentage, 'discount_value' => '20.00', 'all_applications' => true,
+                'audience' => PromotionAudience::Segment, 'audience_rules' => ['gender' => 'female', 'age_min' => null, 'age_max' => null, 'category_id' => null],
+                'users' => array_filter($users, fn (User $user): bool => $user->gender === 'female'), 'applications' => []],
+            ['code' => 'DEMO-REGALO-BIENVENIDA', 'name' => 'Regalo de bienvenida', 'message' => 'Islas de Ingenio gratis para nuevas cuentas.',
+                'discount_type' => PromotionDiscountType::Percentage, 'discount_value' => '100.00', 'all_applications' => false,
+                'audience' => PromotionAudience::Selected, 'audience_rules' => ['count' => count(array_filter($users, fn (int $number): bool => $number >= 10, ARRAY_FILTER_USE_KEY))],
+                'users' => array_filter($users, fn (int $number): bool => $number >= 10, ARRAY_FILTER_USE_KEY), 'applications' => ['demo-islas-de-ingenio']],
+        ];
+        foreach ($campaigns as $campaign) {
+            ['users' => $assigned, 'applications' => $slugs, 'code' => $code] = $campaign;
+            $promotion = Promotion::query()->firstOrCreate(['code' => $code], [
+                ...array_diff_key($campaign, ['code' => true, 'users' => true, 'applications' => true]),
+                'created_by' => $admin->id, 'starts_at' => now()->subDay(), 'ends_at' => now()->addMonths(3), 'is_active' => true,
+            ]);
+            if (! $promotion->wasRecentlyCreated || $assigned === []) {
+                continue;
+            }
+            $promotion->applications()->attach(Application::query()->whereIn('slug', $slugs)->pluck('id')->all());
+            $promotion->users()->attach(collect($assigned)->mapWithKeys(fn (User $user): array => [$user->id => ['assigned_at' => now()]])->all());
+        }
     }
 
     private function account(string $identifier, string $name, UserRole $role): User

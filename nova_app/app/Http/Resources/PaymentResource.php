@@ -19,6 +19,10 @@ class PaymentResource extends JsonResource
             'status' => $this->status->value,
             'amount' => (string) $this->amount,
             'currency' => $this->currency,
+            'discount_amount' => (string) $this->discount_amount,
+            'promotion' => $this->promotion_id === null || ! $this->relationLoaded('promotion') || $this->promotion === null
+                ? null
+                : ['id' => $this->promotion->id, 'name' => $this->promotion->name],
             'provider_order_id' => $this->provider_order_id,
             'paid_at' => $this->paid_at?->toISOString(),
             'created_at' => $this->created_at?->toISOString(),

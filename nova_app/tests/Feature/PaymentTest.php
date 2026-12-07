@@ -20,32 +20,6 @@ beforeEach(function () {
     ]);
 });
 
-/** @param array<string, mixed>|(Closure(): array<string, mixed>)|null $capture */
-function fakePayPal(array|Closure|null $capture = null, int $captureStatus = 201): void
-{
-    Http::preventStrayRequests();
-    Http::fake([
-        'https://api-m.sandbox.paypal.com/v1/oauth2/token' => Http::response(['access_token' => 'sandbox-token', 'expires_in' => 3600]),
-        'https://api-m.sandbox.paypal.com/v2/checkout/orders' => Http::response(['id' => 'ORDER-123', 'status' => 'CREATED'], 201),
-        'https://api-m.sandbox.paypal.com/v2/checkout/orders/*/capture' => fn () => Http::response($capture instanceof Closure ? $capture() : ($capture ?? []), $captureStatus),
-    ]);
-}
-
-/** @return array<string, mixed> */
-function completedCapture(Payment $payment, ?string $value = null, string $status = 'COMPLETED'): array
-{
-    return [
-        'id' => $payment->provider_order_id,
-        'status' => 'COMPLETED',
-        'purchase_units' => [['payments' => ['captures' => [[
-            'id' => 'CAPTURE-'.$payment->id,
-            'status' => $status,
-            'custom_id' => (string) $payment->id,
-            'amount' => ['currency_code' => 'USD', 'value' => $value ?? (string) $payment->amount],
-        ]]]]],
-    ];
-}
-
 test('a pending developer starts an activation order with the server-side fee', function () {
     fakePayPal();
     $developer = DeveloperProfile::factory()->create();

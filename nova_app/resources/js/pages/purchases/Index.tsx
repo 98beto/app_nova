@@ -29,7 +29,7 @@ export default function Index({ payments, summary }: PurchasesBundle) {
             subtitle="Historial de pagos realizados con PayPal Sandbox."
             active="purchases"
         >
-            <section className="store-stats store-stats-three">
+            <section className="store-stats">
                 <StatCard
                     icon="dollar"
                     tone="store-green"
@@ -46,6 +46,12 @@ export default function Index({ payments, summary }: PurchasesBundle) {
                     tone="store-violet"
                     value={number(summary.free_downloads_count)}
                     label="Descargas gratuitas"
+                />
+                <StatCard
+                    icon="spark"
+                    tone="store-amber"
+                    value={money(summary.total_saved)}
+                    label="Ahorrado con promociones"
                 />
             </section>
             <Section
@@ -92,6 +98,8 @@ export default function Index({ payments, summary }: PurchasesBundle) {
                                                 : 'Compra'}{' '}
                                             · {money(payment.amount)}{' '}
                                             {payment.currency} ·{' '}
+                                            {payment.promotion &&
+                                                `Promoción «${payment.promotion.name}» −${money(payment.discount_amount)} · `}
                                             {date(
                                                 payment.paid_at ??
                                                     payment.created_at,

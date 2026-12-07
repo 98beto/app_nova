@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Services\PayPal\PayPalClient;
 use App\Services\PayPal\PayPalException;
+use App\Services\PromotionPricing;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -20,7 +21,7 @@ use Illuminate\Validation\ValidationException;
  */
 class StartPayment
 {
-    public function __construct(private PayPalClient $paypal) {}
+    public function __construct(private PayPalClient $paypal, private PromotionPricing $pricing) {}
 
     public function activation(User $user): Payment
     {
@@ -57,13 +58,19 @@ class StartPayment
             if (Download::query()->where('user_id', $user->id)->where('application_id', $application->id)->exists()) {
                 throw ValidationException::withMessages(['application' => 'Ya tienes esta aplicación en tu biblioteca.']);
             }
+            $offer = $this->pricing->best($user, $application, lock: true);
+            if ($offer !== null && (float) $offer['final_price'] === 0.0) {
+                throw ValidationException::withMessages(['application' => 'Con tu promoción esta aplicación es gratis: descárgala directamente.']);
+            }
             $this->ensureConfigured();
 
             return Payment::query()->create([
                 'user_id' => $user->id,
                 'application_id' => $application->id,
                 'purpose' => PaymentPurpose::ApplicationPurchase,
-                'amount' => $application->price,
+                'amount' => $offer['final_price'] ?? $application->price,
+                'promotion_id' => $offer['promotion']->id ?? null,
+                'discount_amount' => $offer['discount'] ?? '0.00',
                 'currency' => $this->paypal->currency(),
                 'status' => PaymentStatus::Created,
             ]);

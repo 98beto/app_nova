@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Admin\ApplicationController as AdminApplicationController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\PromotionController as AdminPromotionController;
+use App\Http\Controllers\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\V1\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Api\V1\Auth\RegisteredUserController;
@@ -59,6 +61,11 @@ Route::prefix('v1')->group(function (): void {
             Route::put('/applications/{application}/status', [AdminApplicationController::class, 'moderate']);
             Route::get('/users', [AdminUserController::class, 'index']);
             Route::patch('/users/{user}', [AdminUserController::class, 'update']);
+            Route::get('/promotions', [AdminPromotionController::class, 'index']);
+            Route::post('/promotions', [AdminPromotionController::class, 'store']);
+            Route::patch('/promotions/{promotion}', [AdminPromotionController::class, 'update']);
+            Route::get('/reports', [AdminReportController::class, 'index']);
+            Route::get('/reports/{report}', [AdminReportController::class, 'download']);
         });
     });
 });

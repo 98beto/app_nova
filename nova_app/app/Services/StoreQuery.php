@@ -17,6 +17,8 @@ use App\Models\DeveloperEarning;
 use App\Models\DeveloperProfile;
 use App\Models\Download;
 use App\Models\Payment;
+use App\Models\Promotion;
+use App\Models\PromotionRedemption;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\PayPal\PayPalClient;
@@ -26,7 +28,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 class StoreQuery
 {
-    public function __construct(private PayPalClient $paypal) {}
+    public function __construct(private PayPalClient $paypal, private PromotionPricing $pricing) {}
 
     /** @return Builder<Application> */
     public function applications(?User $user): Builder
@@ -104,6 +106,7 @@ class StoreQuery
             'own_review' => ($own = $this->reviews($request->user())->where('application_id', $application->id)->where('user_id', $userId)->first()) === null ? null : (new ReviewResource($own))->resolve($request),
             'similar' => ApplicationResource::collection($this->applications($request->user())->visible()->where('category_id', $application->category_id)->whereKeyNot($application->id)->latest('published_at')->orderByDesc('id')->limit(4)->get())->resolve($request),
             'paypal' => $this->paypalConfig(),
+            'promotion' => $application->installed ? null : $this->pricing->offer($request->user(), $application),
             'same_developer' => ApplicationResource::collection($this->applications($request->user())->visible()->where('developer_id', $application->developer_id)->whereKeyNot($application->id)->latest('published_at')->orderByDesc('id')->limit(4)->get())->resolve($request),
         ];
     }
@@ -164,7 +167,7 @@ class StoreQuery
     public function purchases(Request $request): array
     {
         $user = $request->user();
-        $payments = Payment::query()->with('application.category')->where('user_id', $user->id)
+        $payments = Payment::query()->with(['application.category', 'promotion'])->where('user_id', $user->id)
             ->where('status', '<>', PaymentStatus::Created->value)->latest('id')->paginate(12, ['*'], 'purchases_page');
         $completed = Payment::query()->where('user_id', $user->id)->where('status', PaymentStatus::Completed->value);
 
@@ -174,6 +177,7 @@ class StoreQuery
                 'total_spent' => $this->money((clone $completed)->sum('amount')),
                 'purchases_count' => (clone $completed)->where('purpose', PaymentPurpose::ApplicationPurchase->value)->count(),
                 'free_downloads_count' => Download::query()->where('user_id', $user->id)->where('price_paid', 0)->count(),
+                'total_saved' => $this->money(PromotionRedemption::query()->where('user_id', $user->id)->sum('discount_amount')),
                 'currency' => $this->paypal->currency(),
             ],
         ];
@@ -223,7 +227,47 @@ class StoreQuery
         return [
             'profile' => (new UserResource($user->load('developerProfile')))->resolve($request),
             'reviews' => ['data' => ReviewResource::collection($reviews->getCollection())->resolve($request), 'meta' => $this->meta($reviews)],
-            'summary' => ['downloads_count' => Download::query()->where('user_id', $user->id)->count(), 'reviews_count' => $reviews->total()],
+            'summary' => [
+                'downloads_count' => Download::query()->where('user_id', $user->id)->count(),
+                'reviews_count' => $reviews->total(),
+                'total_spent' => $this->money(Payment::query()->where('user_id', $user->id)->where('status', PaymentStatus::Completed->value)->sum('amount')),
+                'total_saved' => $this->money(PromotionRedemption::query()->where('user_id', $user->id)->sum('discount_amount')),
+            ],
+            'promotions' => $this->userPromotions($user),
+        ];
+    }
+
+    /**
+     * Promotions assigned to the user that can still be used, and the ones already redeemed.
+     *
+     * @return array{available: list<array<string, mixed>>, redeemed: list<array<string, mixed>>}
+     */
+    public function userPromotions(User $user): array
+    {
+        $available = Promotion::query()->running()->whereHas('users', fn (Builder $users) => $users->whereKey($user->id))
+            ->with(['applications' => fn ($applications) => $applications->visible()->orderBy('name')])->withCount('redemptions')
+            ->orderBy('ends_at')->limit(20)->get()
+            ->filter(fn (Promotion $promotion): bool => $promotion->max_redemptions === null || $promotion->getAttribute('redemptions_count') < $promotion->max_redemptions);
+        $redeemed = PromotionRedemption::query()->with(['promotion', 'download.application'])->where('user_id', $user->id)
+            ->latest('redeemed_at')->latest('id')->limit(20)->get();
+
+        return [
+            'available' => array_values($available->map(fn (Promotion $promotion): array => [
+                'id' => $promotion->id,
+                'name' => $promotion->name,
+                'message' => $promotion->message,
+                'discount_label' => $promotion->discountLabel(),
+                'ends_at' => $promotion->ends_at->toISOString(),
+                'all_applications' => $promotion->all_applications,
+                'applications' => $promotion->applications->take(6)->map(fn (Application $application): array => ['id' => $application->id, 'name' => $application->name])->values()->all(),
+            ])->all()),
+            'redeemed' => array_values($redeemed->map(fn (PromotionRedemption $redemption): array => [
+                'id' => $redemption->id,
+                'promotion' => $redemption->promotion->name,
+                'discount_amount' => (string) $redemption->discount_amount,
+                'redeemed_at' => $redemption->redeemed_at->toISOString(),
+                'application' => ['id' => $redemption->download->application->id, 'name' => $redemption->download->application->name],
+            ])->all()),
         ];
     }
 
@@ -231,7 +275,7 @@ class StoreQuery
     public function library(Request $request): array
     {
         $user = $request->user();
-        $library = Download::query()->where('user_id', $user->id)->orderByDesc('downloaded_at')->orderByDesc('id')->paginate(12, ['*'], 'library_page');
+        $library = Download::query()->with('redemption.promotion')->where('user_id', $user->id)->orderByDesc('downloaded_at')->orderByDesc('id')->paginate(12, ['*'], 'library_page');
         $applications = $this->applications($user)->visible()->whereIn('id', $library->getCollection()->pluck('application_id'))->get()->keyBy('id');
 
         return [
@@ -242,6 +286,10 @@ class StoreQuery
                     'downloaded_at' => $download->downloaded_at->toISOString(),
                     'price_paid' => (string) $download->price_paid,
                     'is_purchase' => $download->payment_id !== null,
+                    'promotion' => $download->redemption === null ? null : [
+                        'name' => $download->redemption->promotion->name,
+                        'discount_amount' => (string) $download->redemption->discount_amount,
+                    ],
                     'application' => isset($applications[$download->application_id]) ? (new ApplicationResource($applications[$download->application_id]))->resolve($request) : null,
                     'available' => isset($applications[$download->application_id]),
                 ])->all(),

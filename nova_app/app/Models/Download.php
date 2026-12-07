@@ -15,14 +15,17 @@ use Illuminate\Support\Carbon;
  * @property int $user_id
  * @property int $application_id
  * @property int|null $payment_id
+ * @property int|null $promotion_id
  * @property Carbon $downloaded_at
  * @property numeric-string $price_paid
  * @property numeric-string $store_commission
  * @property numeric-string $developer_net
  * @property-read Application $application
  * @property-read Payment|null $payment
+ * @property-read Promotion|null $promotion
+ * @property-read PromotionRedemption|null $redemption
  */
-#[Fillable(['user_id', 'application_id', 'payment_id', 'downloaded_at', 'price_paid', 'store_commission', 'developer_net'])]
+#[Fillable(['user_id', 'application_id', 'payment_id', 'promotion_id', 'downloaded_at', 'price_paid', 'store_commission', 'developer_net'])]
 class Download extends Model
 {
     /** @use HasFactory<DownloadFactory> */
@@ -44,6 +47,18 @@ class Download extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);
+    }
+
+    /** @return BelongsTo<Promotion, $this> */
+    public function promotion(): BelongsTo
+    {
+        return $this->belongsTo(Promotion::class);
+    }
+
+    /** @return HasOne<PromotionRedemption, $this> */
+    public function redemption(): HasOne
+    {
+        return $this->hasOne(PromotionRedemption::class);
     }
 
     /** @return HasOne<DeveloperEarning, $this> */

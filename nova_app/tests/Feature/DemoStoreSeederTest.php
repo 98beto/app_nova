@@ -4,6 +4,7 @@ use App\Models\Application;
 use App\Models\DeveloperProfile;
 use App\Models\Download;
 use App\Models\Payment;
+use App\Models\Promotion;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\DemoStoreMedia;
@@ -272,4 +273,27 @@ test('production opt-in seeds demo data through the default seeder without dupli
     } finally {
         app()->detectEnvironment(fn () => 'testing');
     }
+});
+
+test('demo promotions are created once by the first administrator and assigned to demo accounts', function () {
+    Http::fake(['*' => Http::response('offline', 503)]);
+    $this->seed(DemoStoreSeeder::class);
+    expect(DB::table('promotions')->count())->toBe(0);
+
+    $admin = User::factory()->admin()->create();
+    $this->seed(DemoStoreSeeder::class);
+    $this->seed(DemoStoreSeeder::class);
+
+    $productive = Promotion::query()->where('code', 'DEMO-SEMANA-PRODUCTIVA')->sole();
+    $gift = Promotion::query()->where('code', 'DEMO-REGALO-BIENVENIDA')->sole();
+    expect($productive->created_by)->toBe($admin->id);
+    expect($productive->all_applications)->toBeTrue();
+    expect($productive->users()->pluck('gender')->unique()->all())->toBe(['female']);
+    expect($gift->applications()->pluck('slug')->all())->toBe(['demo-islas-de-ingenio']);
+    expect($gift->users()->pluck('email')->sort()->values()->all())->toBe(collect(range(10, 15))->map(fn (int $n) => "user{$n}@appnova.test")->sort()->values()->all());
+    expect(DB::table('promotion_users')->count())->toBe($productive->users()->count() + 6);
+
+    $user = User::query()->where('email', 'user12@appnova.test')->sole();
+    $app = Application::query()->where('slug', 'demo-islas-de-ingenio')->sole();
+    $this->actingAs($user)->getJson("/api/v1/applications/{$app->id}")->assertOk()->assertJsonPath('promotion.final_price', '0.00');
 });

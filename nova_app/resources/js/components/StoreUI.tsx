@@ -144,10 +144,22 @@ export function StoreLayout({
               ),
               link('admin-users', 'Usuarios', 'users', admin.users.index.url()),
               link(
+                  'admin-promotions',
+                  'Promociones',
+                  'spark',
+                  admin.promotions.index.url(),
+              ),
+              link(
                   'admin-analytics',
                   'Analítica',
                   'chart',
                   admin.analytics.url(),
+              ),
+              link(
+                  'admin-reports',
+                  'Reportes',
+                  'download',
+                  admin.reports.index.url(),
               ),
           ]
         : developerArea

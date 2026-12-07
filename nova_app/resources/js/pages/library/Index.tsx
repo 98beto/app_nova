@@ -52,6 +52,8 @@ export default function Index({ library, summary }: LibraryBundle) {
                                                 {item.is_purchase
                                                     ? `Compra · ${money(item.price_paid)}`
                                                     : 'Descarga · Gratis'}{' '}
+                                                {item.promotion &&
+                                                    `· Promoción «${item.promotion.name}» −${money(item.promotion.discount_amount)} `}
                                                 · {date(item.downloaded_at)}
                                             </p>
                                         </div>

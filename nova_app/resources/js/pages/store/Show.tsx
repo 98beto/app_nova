@@ -11,6 +11,7 @@ import {
     Stars,
     StoreIcon,
     StoreLayout,
+    date,
     number,
     rating,
     useStoreFeedback,
@@ -67,6 +68,7 @@ export default function Show({
     similar,
     same_developer,
     paypal,
+    promotion,
 }: ApplicationDetailBundle) {
     const user = usePage<{ auth: Auth }>().props.auth.user;
     const canInteract =
@@ -94,6 +96,16 @@ export default function Show({
         return () => window.clearTimeout(timeout);
     }, [simulating, application.id]);
     const installing = simulating || install.processing;
+    const offer = canInteract && !application.installed ? promotion : null;
+    const freeWithPromotion = offer !== null && Number(offer.final_price) === 0;
+    const priceLabel = offer ? (
+        <>
+            <s className="store-price-old">{money(offer.price)}</s>
+            {money(offer.final_price)}
+        </>
+    ) : (
+        money(application.price)
+    );
     return (
         <StoreLayout
             title="Detalle de aplicación"
@@ -109,7 +121,9 @@ export default function Show({
                         <StoreIcon name="check" />
                         Instalada
                     </button>
-                ) : !application.is_free && canInteract ? (
+                ) : !application.is_free &&
+                  canInteract &&
+                  !freeWithPromotion ? (
                     <button
                         className="store-button"
                         aria-expanded={buying}
@@ -119,9 +133,11 @@ export default function Show({
                         }}
                     >
                         <StoreIcon name="card" />
-                        {buying
-                            ? 'Cancelar compra'
-                            : `Comprar · ${money(application.price)}`}
+                        {buying ? (
+                            'Cancelar compra'
+                        ) : (
+                            <>Comprar · {priceLabel}</>
+                        )}
                     </button>
                 ) : !application.is_free && !user ? (
                     <>
@@ -147,7 +163,13 @@ export default function Show({
                         }}
                     >
                         <StoreIcon name="download" />
-                        {installing ? 'Instalando…' : 'Instalar gratis'}
+                        {installing ? (
+                            'Instalando…'
+                        ) : freeWithPromotion ? (
+                            <>Obtener gratis · {priceLabel}</>
+                        ) : (
+                            'Instalar gratis'
+                        )}
                     </button>
                 ) : user ? (
                     <>
@@ -174,12 +196,28 @@ export default function Show({
                     </>
                 )}
             </ApplicationPresentation>
+            {offer && (
+                <div className="store-promo-banner" role="note">
+                    <StoreIcon name="spark" />
+                    <span>
+                        <strong>{offer.name}</strong> · {offer.discount_label}{' '}
+                        de descuento
+                        {offer.message ? ` · ${offer.message}` : ''}. Ahorras{' '}
+                        {money(offer.discount)} · válida hasta{' '}
+                        {date(offer.ends_at)}.
+                    </span>
+                </div>
+            )}
             {buying && !application.installed && (
                 <section className="store-panel store-checkout">
                     <h3>Comprar {application.name}</h3>
                     <p className="store-muted store-small">
-                        Total: {money(application.price)} {paypal.currency}. Al
-                        confirmar el pago la aplicación se añadirá a tu
+                        Total: {money(offer?.final_price ?? application.price)}{' '}
+                        {paypal.currency}
+                        {offer
+                            ? ` (precio original ${money(offer.price)}, descuento ${money(offer.discount)} con «${offer.name}»)`
+                            : ''}
+                        . Al confirmar el pago la aplicación se añadirá a tu
                         biblioteca.
                     </p>
                     <PayPalCheckout
