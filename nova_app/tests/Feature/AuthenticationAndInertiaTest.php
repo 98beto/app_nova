@@ -6,6 +6,7 @@ use App\Models\AuthenticationEventSummary;
 use App\Models\User;
 use App\Services\Auth\AuthenticationAuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia;
 
@@ -198,4 +199,4 @@ test('mantiene la auditoría de autenticación y su modelo de vista seguros en S
     expect(Schema::hasTable('authentication_audit_events'))->toBeFalse();
     expect(fn () => AuthenticationEventSummary::query()->get())
         ->toThrow('LogicException', 'only available on PostgreSQL');
-});
+})->skip(fn () => DB::connection()->getDriverName() !== 'sqlite', 'Solo aplica cuando las pruebas usan SQLite.');

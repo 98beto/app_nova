@@ -259,7 +259,7 @@ test('the user history lists available and redeemed promotions with the money sa
     $app = paidApp('2.99');
     $used = assignedPromotion($user, ['name' => 'Regalo', 'discount_value' => '100']);
     assignedPromotion($user, ['name' => 'Disponible', 'message' => '10% en apps de foto', 'discount_value' => '10'], [paidApp('1.99', ['name' => 'Foto Pro'])]);
-    assignedPromotion($user, ['name' => 'Vencida', 'ends_at' => now()->subDay()]);
+    assignedPromotion($user, ['name' => 'Vencida', 'starts_at' => now()->subDays(10), 'ends_at' => now()->subDay()]);
     $this->actingAs($user)->postJson("/api/v1/applications/{$app->id}/downloads")->assertOk();
     $used->update(['is_active' => false]);
 
