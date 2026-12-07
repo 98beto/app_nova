@@ -159,7 +159,9 @@ export const useStore = defineStore('store', () => {
   }
   async function install() {
     const app = detail.data?.application
-    if (!app || !app.is_free || app.installed || saving.value || !requireLogin()) return
+    const freeWithPromotion = Number(detail.data?.promotion?.final_price ?? -1) === 0
+    if (!app || (!app.is_free && !freeWithPromotion) || app.installed) return
+    if (saving.value || !requireLogin()) return
     const sequence = detail.sequence
     progress.value = 12
     progressApplicationId.value = app.id

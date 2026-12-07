@@ -68,3 +68,37 @@ export async function apiRequest<T>(
 
   return payload as T
 }
+
+/** Fetches a file (such as an Excel report) and hands it to the browser as a download. */
+export async function apiDownload(path: string, fallbackName: string): Promise<string> {
+  const response = await fetch(`${apiUrl}${path}`, {
+    credentials: 'include',
+    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+  })
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({}))) as {
+      message?: string
+      errors?: Record<string, string[]>
+    }
+    throw new ApiError(
+      response.status,
+      payload.message ?? 'No se pudo descargar el archivo.',
+      payload.errors,
+    )
+  }
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const filename =
+    /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] ??
+    /filename="?([^";]+)"?/i.exec(disposition)?.[1] ??
+    fallbackName
+  const name = decodeURIComponent(filename)
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return name
+}

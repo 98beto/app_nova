@@ -56,7 +56,12 @@ function page(value: number) {
                 ><h3>{{ item.application.name }}</h3></RouterLink
               >
               <p class="store-muted">
-                {{ item.is_purchase ? `Compra · ${money(item.price_paid)}` : 'Descarga · Gratis' }}
+                {{ item.is_purchase ? `Compra · ${money(item.price_paid)}` : 'Descarga · Gratis'
+                }}{{
+                  item.promotion
+                    ? ` · Promoción «${item.promotion.name}» −${money(item.promotion.discount_amount)}`
+                    : ''
+                }}
                 · {{ dateLabel(item.downloaded_at) }}
               </p>
             </div>

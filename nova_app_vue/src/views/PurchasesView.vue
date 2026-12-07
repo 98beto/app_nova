@@ -26,7 +26,7 @@ function page(value: number) {
       :loading="panel.purchases.loading"
       :error="panel.purchases.error"
       @retry="load" /><template v-if="bundle && !panel.purchases.loading"
-      ><section class="store-stats store-stats-three">
+      ><section class="store-stats">
         <StatCard
           icon="dollar"
           tone="store-green"
@@ -43,6 +43,12 @@ function page(value: number) {
           tone="store-violet"
           :value="bundle.summary.free_downloads_count.toLocaleString('es')"
           label="Descargas gratuitas"
+        />
+        <StatCard
+          icon="spark"
+          tone="store-amber"
+          :value="money(bundle.summary.total_saved)"
+          label="Ahorrado con promociones"
         />
       </section>
       <section class="store-section">
@@ -70,6 +76,11 @@ function page(value: number) {
                 <small
                   >{{ payment.purpose === 'developer_activation' ? 'Pago único' : 'Compra' }} ·
                   {{ money(payment.amount) }} {{ payment.currency }} ·
+                  {{
+                    payment.promotion
+                      ? `Promoción «${payment.promotion.name}» −${money(payment.discount_amount)} ·`
+                      : ''
+                  }}
                   {{ dateLabel(payment.paid_at ?? payment.created_at) }}</small
                 >
               </span>

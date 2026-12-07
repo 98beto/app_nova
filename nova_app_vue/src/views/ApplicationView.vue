@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from '@/stores/store'
 import { useAuthStore } from '@/stores/auth'
-import { money, ratingLabel } from '@/lib/store'
+import { dateLabel, money, ratingLabel } from '@/lib/store'
 import PayPalCheckout from '@/components/panel/PayPalCheckout.vue'
 import StoreShell from '@/components/store/StoreShell.vue'
 import ApplicationPresentation from '@/components/store/ApplicationPresentation.vue'
@@ -24,6 +24,11 @@ const purchased = ref(false)
 const canBuy = computed(
   () => !!auth.user && auth.user.status === 'active' && auth.user.role !== 'admin',
 )
+/** Only shown to the signed-in user it was assigned to, before the app is in their library. */
+const offer = computed(() =>
+  canBuy.value && !bundle.value?.application.installed ? (bundle.value?.promotion ?? null) : null,
+)
+const freeWithPromotion = computed(() => !!offer.value && Number(offer.value.final_price) === 0)
 function toggleCheckout() {
   purchased.value = false
   buying.value = !buying.value
@@ -89,14 +94,21 @@ function page(value: number) {
       ><ApplicationPresentation :application="bundle.application"
         ><template #action
           ><button
-            v-if="!bundle.application.is_free && !bundle.application.installed && canBuy"
+            v-if="
+              !bundle.application.is_free &&
+              !bundle.application.installed &&
+              canBuy &&
+              !freeWithPromotion
+            "
             class="store-button"
             :aria-expanded="buying"
             @click="toggleCheckout"
           >
-            <StoreIcon name="card" />{{
-              buying ? 'Cancelar compra' : `Comprar · ${money(bundle.application.price)}`
-            }}</button
+            <StoreIcon name="card" /><template v-if="buying">Cancelar compra</template
+            ><template v-else
+              >Comprar · <s v-if="offer" class="store-price-old">{{ money(offer.price) }}</s
+              >{{ money(offer?.final_price ?? bundle.application.price) }}</template
+            ></button
           ><template
             v-else-if="!bundle.application.is_free && !bundle.application.installed && !auth.user"
             ><RouterLink
@@ -109,7 +121,7 @@ function page(value: number) {
             class="store-button"
             :disabled="
               bundle.application.installed ||
-              !bundle.application.is_free ||
+              (!bundle.application.is_free && !freeWithPromotion) ||
               store.saving ||
               auth.user?.role === 'admin'
             "
@@ -125,8 +137,13 @@ function page(value: number) {
                       store.progress > 0 &&
                       store.progressApplicationId === bundle.application.id
                     ? 'Instalando…'
-                    : 'Instalar gratis'
-            }}</button
+                    : freeWithPromotion
+                      ? 'Obtener gratis · '
+                      : 'Instalar gratis'
+            }}<template v-if="freeWithPromotion && offer && !store.saving"
+              ><s class="store-price-old">{{ money(offer.price) }}</s
+              >{{ money(offer.final_price) }}</template
+            ></button
           ><span v-if="!auth.user && bundle.application.is_free" class="store-muted store-small"
             >Inicia sesión para instalar</span
           >
@@ -140,11 +157,24 @@ function page(value: number) {
           </p></template
         ></ApplicationPresentation
       >
+      <div v-if="offer" class="store-promo-banner" role="note">
+        <StoreIcon name="spark" /><span
+          ><strong>{{ offer.name }}</strong> · {{ offer.discount_label }} de descuento{{
+            offer.message ? ` · ${offer.message}` : ''
+          }}. Ahorras {{ money(offer.discount) }} · válida hasta
+          {{ dateLabel(offer.ends_at) }}.</span
+        >
+      </div>
       <section v-if="buying && !bundle.application.installed" class="store-panel store-checkout">
         <h3>Comprar {{ bundle.application.name }}</h3>
         <p class="store-muted store-small">
-          Total: {{ money(bundle.application.price) }} {{ bundle.paypal.currency }}. Al confirmar el
-          pago la aplicación se añadirá a tu biblioteca.
+          Total: {{ money(offer?.final_price ?? bundle.application.price) }}
+          {{ bundle.paypal.currency
+          }}{{
+            offer
+              ? ` (precio original ${money(offer.price)}, descuento ${money(offer.discount)} con «${offer.name}»)`
+              : ''
+          }}. Al confirmar el pago la aplicación se añadirá a tu biblioteca.
         </p>
         <PayPalCheckout
           :config="bundle.paypal"

@@ -113,6 +113,16 @@ const router = createRouter({
       component: () => import('@/views/AdminUsersView.vue'),
       meta: { requiresAuth: true, role: 'admin' },
     },
+    {
+      path: '/admin/promotions',
+      component: () => import('@/views/AdminPromotionsView.vue'),
+      meta: { requiresAuth: true, role: 'admin' },
+    },
+    {
+      path: '/admin/reports',
+      component: () => import('@/views/AdminReportsView.vue'),
+      meta: { requiresAuth: true, role: 'admin' },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

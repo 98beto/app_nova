@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from '@/stores/store'
 import type { ProfileInput, StoreProfile } from '@/types/store'
+import { dateLabel, money } from '@/lib/store'
 import StoreShell from '@/components/store/StoreShell.vue'
 import StoreState from '@/components/store/StoreState.vue'
 import StorePagination from '@/components/store/StorePagination.vue'
@@ -222,6 +223,66 @@ async function logout() {
           <StoreIcon name="star" /><strong>{{ bundle.summary.reviews_count }}</strong
           ><span>Experiencias compartidas</span>
         </div>
+        <div class="store-panel">
+          <StoreIcon name="dollar" /><strong>{{ money(bundle.summary.total_spent) }}</strong
+          ><RouterLink to="/purchases" class="store-link">Dinero gastado</RouterLink>
+        </div>
+        <div class="store-panel">
+          <StoreIcon name="spark" /><strong>{{ money(bundle.summary.total_saved) }}</strong
+          ><span>Ahorrado con promociones</span>
+        </div>
+      </section>
+      <section id="my-promotions" class="store-related">
+        <div class="store-section-heading">
+          <h2>Mis promociones</h2>
+          <span class="store-muted store-small">Se aplican solas al comprar</span>
+        </div>
+        <StoreState
+          :empty="!bundle.promotions.available.length"
+          message="No tienes promociones disponibles ahora."
+        />
+        <ul v-if="bundle.promotions.available.length" class="store-promo-list">
+          <li
+            v-for="promotion in bundle.promotions.available"
+            :key="promotion.id"
+            class="store-panel"
+          >
+            <span class="store-stat-icon store-amber"><StoreIcon name="spark" /></span>
+            <span class="store-ranking-name"
+              ><strong>{{ promotion.name }} · {{ promotion.discount_label }}</strong
+              ><small
+                >{{ promotion.message ? `${promotion.message} · ` : ''
+                }}<template v-if="promotion.all_applications">Todas las apps de pago</template
+                ><template v-else
+                  ><template v-for="(app, index) in promotion.applications" :key="app.id"
+                    >{{ index > 0 ? ', ' : ''
+                    }}<RouterLink :to="`/store/${app.id}`">{{ app.name }}</RouterLink></template
+                  ></template
+                >
+                · Válida hasta {{ dateLabel(promotion.ends_at) }}</small
+              ></span
+            >
+            <span class="store-badge store-status-running">DISPONIBLE</span>
+          </li>
+        </ul>
+        <template v-if="bundle.promotions.redeemed.length">
+          <h3>Promociones usadas</h3>
+          <ul class="store-promo-list">
+            <li v-for="item in bundle.promotions.redeemed" :key="item.id" class="store-panel">
+              <span class="store-stat-icon store-green"><StoreIcon name="check" /></span>
+              <span class="store-ranking-name"
+                ><strong>{{ item.promotion }}</strong
+                ><small
+                  ><RouterLink :to="`/store/${item.application.id}`">{{
+                    item.application.name
+                  }}</RouterLink>
+                  · {{ dateLabel(item.redeemed_at) }}</small
+                ></span
+              >
+              <span class="store-ranking-value">−{{ money(item.discount_amount) }}</span>
+            </li>
+          </ul>
+        </template>
       </section>
       <section id="my-reviews" class="store-related">
         <div class="store-section-heading">

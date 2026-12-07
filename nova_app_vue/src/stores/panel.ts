@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, watch } from 'vue'
-import { apiRequest, ApiError, initializeCsrf } from '@/lib/api'
+import { apiDownload, apiRequest, ApiError, initializeCsrf } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import router from '@/router'
 import type {
@@ -8,12 +8,16 @@ import type {
   AdminApplicationBundle,
   AdminDashboardBundle,
   AdminModerationBundle,
+  AdminPromotion,
+  AdminPromotionsBundle,
+  AdminReportsBundle,
   AdminUser,
   AdminUsersBundle,
   DeveloperAccountBundle,
   DeveloperApplicationBundle,
   ModerationInput,
   PaymentOrderBundle,
+  PromotionInput,
   PublicationInput,
   PurchasesBundle,
   ResubmissionInput,
@@ -34,6 +38,8 @@ export const usePanelStore = defineStore('panel', () => {
   const adminModeration = reactive(resource<AdminModerationBundle>())
   const adminApplication = reactive(resource<AdminApplicationBundle>())
   const adminUsers = reactive(resource<AdminUsersBundle>())
+  const adminPromotions = reactive(resource<AdminPromotionsBundle>())
+  const adminReports = reactive(resource<AdminReportsBundle>())
   const saving = ref(false)
   const actionError = ref('')
   const fieldErrors = ref<Record<string, string[]>>({})
@@ -46,6 +52,8 @@ export const usePanelStore = defineStore('panel', () => {
     adminModeration,
     adminApplication,
     adminUsers,
+    adminPromotions,
+    adminReports,
   ]
 
   function reset() {
@@ -159,6 +167,8 @@ export const usePanelStore = defineStore('panel', () => {
     adminModeration,
     adminApplication,
     adminUsers,
+    adminPromotions,
+    adminReports,
     saving,
     actionError,
     fieldErrors,
@@ -179,6 +189,48 @@ export const usePanelStore = defineStore('panel', () => {
       load(adminApplication, `/api/v1/admin/applications/${encodeURIComponent(id)}`),
     loadAdminUsers: (filters: Record<string, string | undefined>) =>
       load(adminUsers, `/api/v1/admin/users${query(filters)}`, true),
+    loadAdminPromotions: (page?: string) =>
+      load(adminPromotions, `/api/v1/admin/promotions${query({ page })}`, true),
+    loadAdminReports: () => load(adminReports, '/api/v1/admin/reports'),
+    async createPromotion(input: PromotionInput) {
+      const result = await mutate(() =>
+        apiRequest<AdminPromotionsBundle & { promotion: AdminPromotion }>(
+          '/api/v1/admin/promotions',
+          json('POST', {
+            ...input,
+            starts_at: new Date(input.starts_at).toISOString(),
+            ends_at: new Date(input.ends_at).toISOString(),
+          }),
+        ),
+      )
+      if (result) {
+        const { promotion: _created, ...bundle } = result
+        apply(adminPromotions, bundle)
+      }
+      return result
+    },
+    async togglePromotion(promotion: AdminPromotion) {
+      const result = await mutate(() =>
+        apiRequest<{ promotion: AdminPromotion }>(
+          `/api/v1/admin/promotions/${promotion.id}`,
+          json('PATCH', { is_active: !promotion.is_active }),
+        ),
+      )
+      if (result && adminPromotions.data) {
+        adminPromotions.data.promotions.data = adminPromotions.data.promotions.data.map((row) =>
+          row.id === promotion.id ? result.promotion : row,
+        )
+      }
+      return result
+    },
+    /** Downloads the Excel workbook with the session cookie and saves it with the server's file name. */
+    downloadReport: (key: string, from: string, to: string, filename: string) =>
+      mutate(() =>
+        apiDownload(
+          `/api/v1/admin/reports/${encodeURIComponent(key)}${query({ from, to })}`,
+          filename,
+        ),
+      ),
     async moderate(id: number, input: ModerationInput) {
       const result = await mutate(() =>
         apiRequest<AdminApplicationBundle>(

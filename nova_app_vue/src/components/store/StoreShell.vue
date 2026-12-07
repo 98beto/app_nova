@@ -34,7 +34,9 @@ const links = computed(() => {
       link('/admin/dashboard', 'Resumen', 'home', path === '/admin/dashboard'),
       link('/admin/applications', 'Aplicaciones', 'grid', path.startsWith('/admin/applications')),
       link('/admin/users', 'Usuarios', 'users', path === '/admin/users'),
+      link('/admin/promotions', 'Promociones', 'spark', path === '/admin/promotions'),
       link('/admin/analytics', 'Analítica', 'chart', path === '/admin/analytics'),
+      link('/admin/reports', 'Reportes', 'download', path === '/admin/reports'),
     ]
   if (developerArea.value)
     return [

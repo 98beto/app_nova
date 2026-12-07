@@ -3,9 +3,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { apiRequest, ApiError, initializeCsrf } from '@/lib/api'
+import { apiDownload, apiRequest, ApiError, initializeCsrf } from '@/lib/api'
 import { useStore } from '@/stores/store'
 import { useAuthStore } from '@/stores/auth'
+import { usePanelStore } from '@/stores/panel'
 import router from '@/router'
 import { catalogueQuery, filtersFromQuery, imageError } from '@/lib/store'
 import type {
@@ -36,6 +37,7 @@ vi.mock('@/lib/api', () => ({
   },
   apiRequest: vi.fn<typeof apiRequest>(),
   initializeCsrf: vi.fn<typeof initializeCsrf>(),
+  apiDownload: vi.fn<typeof apiDownload>(),
 }))
 
 const user = {
@@ -80,7 +82,18 @@ function detail(installed = false): ApplicationDetailBundle {
     similar: [],
     same_developer: [],
     paypal: { client_id: null, currency: 'USD', configured: false },
+    promotion: null,
   }
+}
+const offer = {
+  id: 3,
+  name: 'Semana Productiva',
+  message: null,
+  discount_label: '20%',
+  price: '4.99',
+  discount: '1.00',
+  final_price: '3.99',
+  ends_at: '2026-12-13T23:59:00Z',
 }
 function catalogue(name = 'Notas'): CatalogueBundle {
   return {
@@ -131,7 +144,8 @@ function profileBundle(): ProfileBundle {
   return {
     profile: { ...user },
     reviews: { data: [], meta },
-    summary: { downloads_count: 0, reviews_count: 0 },
+    summary: { downloads_count: 0, reviews_count: 0, total_spent: '0.00', total_saved: '0.00' },
+    promotions: { available: [], redeemed: [] },
   }
 }
 function libraryBundle(): LibraryBundle {
@@ -146,6 +160,7 @@ function libraryBundle(): LibraryBundle {
           available: true,
           price_paid: '0.00',
           is_purchase: false,
+          promotion: null,
         },
         {
           id: 2,
@@ -155,6 +170,7 @@ function libraryBundle(): LibraryBundle {
           available: false,
           price_paid: '0.00',
           is_purchase: false,
+          promotion: null,
         },
       ],
       meta: { ...meta, total: 13, last_page: 2 },
@@ -345,6 +361,22 @@ describe('contrato de tienda y orden de solicitudes', () => {
     expect(apiRequest).not.toHaveBeenCalled()
   })
 
+  it('instala una app de pago cuando la promoción la deja gratis', async () => {
+    vi.useFakeTimers()
+    useAuthStore().user = user
+    const store = useStore()
+    store.detail.data = {
+      ...detail(),
+      application: { ...app, is_free: false, price: '4.99' },
+      promotion: { ...offer, discount: '4.99', final_price: '0.00' },
+    }
+    vi.mocked(apiRequest).mockResolvedValue(detail(true))
+    const installing = store.install()
+    await vi.advanceTimersByTimeAsync(700)
+    await installing
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/applications/42/downloads', { method: 'POST' })
+  })
+
   it('no muestra el resultado de una instalación en otra aplicación abierta durante la solicitud', async () => {
     vi.useFakeTimers()
     useAuthStore().user = user
@@ -425,6 +457,44 @@ describe('contrato de tienda y orden de solicitudes', () => {
     await store.loadProfile()
     expect(useAuthStore().user).toBeNull()
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ path: '/login' }))
+  })
+})
+
+describe('promociones del administrador', () => {
+  it('envía las fechas en UTC y aplica el listado devuelto por el servidor', async () => {
+    useAuthStore().user = { ...user, role: 'admin' }
+    const panel = usePanelStore()
+    const listing = {
+      promotions: { data: [], meta: { ...meta, total: 1 } },
+      summary: { running: 1, total: 1, redemptions: 0, discount_total: '0.00' },
+      options: { applications: [], categories: [], genders: [], eligible_users: 5 },
+    }
+    vi.mocked(apiRequest).mockResolvedValue({ ...listing, promotion: { id: 1, name: 'Semana' } })
+    const input = {
+      name: 'Semana',
+      message: '',
+      discount_type: 'percentage' as const,
+      discount_value: '20',
+      starts_at: '2026-12-06T10:00',
+      ends_at: '2026-12-13T10:00',
+      max_redemptions: '',
+      all_applications: true,
+      application_ids: [],
+      audience: 'random' as const,
+      percentage: '25',
+      user_ids: [],
+      gender: '',
+      age_min: '',
+      age_max: '',
+      category_id: '',
+    }
+    expect(await panel.createPromotion(input)).not.toBeNull()
+    const [path, options] = vi.mocked(apiRequest).mock.calls[0]!
+    expect(path).toBe('/api/v1/admin/promotions')
+    const body = JSON.parse(String((options as RequestInit).body))
+    expect(body.starts_at).toBe(new Date('2026-12-06T10:00').toISOString())
+    expect(body.audience).toBe('random')
+    expect(panel.adminPromotions.data).toEqual(listing)
   })
 })
 
@@ -739,6 +809,28 @@ describe('interacciones de las vistas', () => {
       wrapper.unmount()
     },
   )
+
+  it('muestra el precio tachado y el banner de la promoción asignada', async () => {
+    const pinia = createPinia()
+    useAuthStore(pinia).user = { ...user }
+    vi.mocked(apiRequest).mockResolvedValue({
+      ...detail(),
+      application: { ...app, is_free: false, price: '4.99' },
+      promotion: offer,
+    })
+    const viewRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/store/:id', component: ApplicationView }],
+    })
+    await viewRouter.push('/store/42')
+    const wrapper = mount(ApplicationView, { global: { plugins: [pinia, viewRouter] } })
+    await flushPromises()
+    const button = wrapper.get('.store-install-action button')
+    expect(button.get('s.store-price-old').text()).toMatch(/\$4[.,]99/)
+    expect(button.text()).toMatch(/Comprar · \$4[.,]99\s*\$3[.,]99/)
+    expect(wrapper.get('.store-promo-banner').text()).toContain('Semana Productiva')
+    wrapper.unmount()
+  })
 
   it('recarga el detalle público al cambiar la identidad sin navegar', async () => {
     const pinia = createPinia(),
