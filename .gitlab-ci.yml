@@ -167,6 +167,9 @@ react:test:
   extends: [.node, .react, .laravel-changes]
   stage: test
   needs: [laravel:quality]
+  variables:
+    # Las rutas de Wayfinder llegan como artefacto; esta imagen no tiene PHP.
+    WAYFINDER_COMMAND: "true"
   script:
     - pnpm exec vp test run --reporter=default --reporter=junit --outputFile.junit=junit.xml
   artifacts:

@@ -16,6 +16,8 @@ export default defineConfig({
         react(),
         wayfinder({
             formVariants: true,
+            // CI receives the generated routes as an artifact and has no PHP.
+            command: process.env.WAYFINDER_COMMAND,
         }),
     ]),
     server: {
