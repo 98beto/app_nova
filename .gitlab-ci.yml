@@ -1,0 +1,188 @@
+# Integración continua de AppNova: calidad de código y pruebas.
+# Laravel + React (nova_app) y Vue (nova_app_vue). No construye ni despliega.
+
+stages:
+  - quality
+  - test
+
+# Un solo pipeline por cambio: en merge requests se usa el pipeline del MR y
+# no se repite el de la rama.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+default:
+  interruptible: true
+
+variables:
+  PHP_IMAGE: php:8.5-cli-bookworm
+  NODE_IMAGE: node:24-bookworm-slim
+  PNPM_VERSION: 12.4.1
+  COMPOSER_CACHE_DIR: $CI_PROJECT_DIR/.cache/composer
+  PNPM_STORE_DIR: $CI_PROJECT_DIR/.cache/pnpm
+
+# ---------------------------------------------------------------------------
+# Plantillas
+# ---------------------------------------------------------------------------
+
+.laravel-changes:
+  rules:
+    - changes:
+        - nova_app/**/*
+        - .gitlab-ci.yml
+
+.vue-changes:
+  rules:
+    - changes:
+        - nova_app_vue/**/*
+        - .gitlab-ci.yml
+
+# PHP con Composer. PHP_EXTENSIONS indica las extensiones que se compilan.
+.php:
+  image: $PHP_IMAGE
+  variables:
+    PHP_EXTENSIONS: zip
+    PHP_EXTENSION_PACKAGES: libzip-dev
+  cache:
+    key:
+      files:
+        - nova_app/composer.lock
+    paths:
+      - .cache/composer
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends git unzip $PHP_EXTENSION_PACKAGES > /dev/null
+    - if echo "$PHP_EXTENSIONS" | grep -qw gd; then docker-php-ext-configure gd --with-jpeg --with-webp > /dev/null; fi
+    - docker-php-ext-install -j"$(nproc)" $PHP_EXTENSIONS > /dev/null
+    - curl -fsSL https://getcomposer.org/download/latest-2.x/composer.phar -o /usr/local/bin/composer
+    - echo "$(curl -fsSL https://getcomposer.org/download/latest-2.x/composer.phar.sha256)  /usr/local/bin/composer" | sha256sum -c -
+    - chmod +x /usr/local/bin/composer
+    - cd nova_app
+    - cp .env.example .env
+    - composer install --no-interaction --prefer-dist --no-progress
+    - php artisan key:generate --no-interaction
+
+# Node con pnpm. PROJECT_DIR es la carpeta del frontend.
+.node:
+  image: $NODE_IMAGE
+  before_script:
+    - npm install --global --silent pnpm@$PNPM_VERSION
+    - cd $PROJECT_DIR
+    - pnpm install --frozen-lockfile --store-dir "$PNPM_STORE_DIR"
+
+.react:
+  variables:
+    PROJECT_DIR: nova_app
+  cache:
+    key:
+      files:
+        - nova_app/pnpm-lock.yaml
+      prefix: react
+    paths:
+      - .cache/pnpm
+
+.vue:
+  variables:
+    PROJECT_DIR: nova_app_vue
+  cache:
+    key:
+      files:
+        - nova_app_vue/pnpm-lock.yaml
+      prefix: vue
+    paths:
+      - .cache/pnpm
+
+# ---------------------------------------------------------------------------
+# Calidad
+# ---------------------------------------------------------------------------
+
+laravel:quality:
+  extends: [.php, .laravel-changes]
+  stage: quality
+  script:
+    - vendor/bin/pint --test
+    - vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+    # Rutas tipadas de Wayfinder que usan React (lint, tipos y pruebas).
+    - php artisan wayfinder:generate --with-form --no-interaction
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - nova_app/resources/js/actions/
+      - nova_app/resources/js/routes/
+      - nova_app/resources/js/wayfinder/
+
+react:quality:
+  extends: [.node, .react, .laravel-changes]
+  stage: quality
+  needs: [laravel:quality]
+  script:
+    - pnpm run check
+    - pnpm run types:check
+
+vue:quality:
+  extends: [.node, .vue, .vue-changes]
+  stage: quality
+  needs: []
+  script:
+    - pnpm run type-check
+    - pnpm exec oxlint .
+    - pnpm exec eslint .
+    - pnpm exec prettier --check --experimental-cli src/
+
+# ---------------------------------------------------------------------------
+# Pruebas
+# ---------------------------------------------------------------------------
+
+# Corre la suite en SQLite (como en desarrollo) y en PostgreSQL 18 (como en
+# producción), donde existen las restricciones CHECK y los procedimientos.
+laravel:test:
+  extends: [.php, .laravel-changes]
+  stage: test
+  needs: []
+  services:
+    - name: postgres:18-alpine
+      alias: postgres
+  variables:
+    PHP_EXTENSIONS: bcmath gd gmp intl pdo_pgsql zip
+    PHP_EXTENSION_PACKAGES: libgmp-dev libicu-dev libpq-dev libzip-dev libpng-dev libjpeg62-turbo-dev libwebp-dev
+    POSTGRES_DB: testing
+    POSTGRES_USER: appnova
+    POSTGRES_PASSWORD: appnova-ci
+  script:
+    - vendor/bin/pest --log-junit junit-sqlite.xml
+    - DB_CONNECTION=pgsql DB_HOST=postgres DB_PORT=5432 DB_DATABASE=$POSTGRES_DB DB_USERNAME=$POSTGRES_USER DB_PASSWORD=$POSTGRES_PASSWORD
+      vendor/bin/pest --log-junit junit-pgsql.xml
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      junit:
+        - nova_app/junit-sqlite.xml
+        - nova_app/junit-pgsql.xml
+
+react:test:
+  extends: [.node, .react, .laravel-changes]
+  stage: test
+  needs: [laravel:quality]
+  script:
+    - pnpm exec vp test run --reporter=default --reporter=junit --outputFile.junit=junit.xml
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      junit: nova_app/junit.xml
+
+vue:test:
+  extends: [.node, .vue, .vue-changes]
+  stage: test
+  needs: []
+  script:
+    - pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit=junit.xml
+  artifacts:
+    when: always
+    expire_in: 1 week
+    reports:
+      junit: nova_app_vue/junit.xml
