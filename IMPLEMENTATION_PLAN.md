@@ -897,3 +897,42 @@ moderacion, PayPal Sandbox, ingresos y estadisticas, siguiendo las maquetas de
 - [x] D. Analitica: mas descargadas, mayor recaudacion, tendencia, genero y edad.
 - [x] Paridad en ambos frontends, tests, lint, tipos y builds.
 - [x] Variables PayPal en Docker/VPS.
+
+## 12. Tercera entrega (promociones, reportes e historial)
+
+Objetivo: completar las promociones, el centro de reportes con exportacion a
+Excel y el historial completo del usuario, en ambos frontends y con las
+maquetas de `Untitled/` como referencia.
+
+### 12.1 Decisiones cerradas
+
+- El administrador crea promociones con nombre, mensaje, descuento porcentual
+  o fijo, vigencia, limite opcional de usos y apps (una, varias o todas las de
+  pago).
+- Audiencia: porcentaje aleatorio de usuarios activos, usuarios elegidos uno a
+  uno o segmento por genero, rango de edad o categoria descargada. Los usuarios
+  se asignan al crear la promocion (`promotion_users`).
+- El precio con descuento se calcula en servidor (`PromotionPricing`); si hay
+  varias promociones aplica la de mayor descuento. La comision del 3% se aplica
+  sobre el precio realmente pagado. Si el precio final es $0 la app se obtiene
+  sin PayPal.
+- Cada uso guarda la promocion y el ahorro (`promotion_redemptions`,
+  `payments.promotion_id`, `payments.discount_amount`).
+- Reportes `.xlsx` con `openspout/openspout`: finanzas, descargas, usuarios,
+  moderacion y promociones, filtrados por un periodo de hasta un ano. El texto
+  de los usuarios se escribe como texto plano, nunca como formula.
+- Pagos a desarrolladores, notificaciones y webhooks de PayPal quedan fuera de
+  esta entrega.
+
+### 12.2 Registro de avance
+
+- [x] Tablas de promociones, asignacion, aplicaciones y canjes.
+- [x] Creacion de promociones con audiencia aleatoria, elegida o segmentada.
+- [x] Precio tachado y precio final en el detalle; descuento en la compra.
+- [x] Instalacion directa cuando la promocion deja la app gratis.
+- [x] Uso, limite, descuento total y activar/desactivar en el panel admin.
+- [x] Centro de reportes con exportacion a Excel por periodo.
+- [x] Mi cuenta: promociones disponibles y usadas, gasto y ahorro total.
+- [x] Compras y biblioteca muestran la promocion aplicada.
+- [x] Promociones de demostracion en el seeder.
+- [x] Paridad en ambos frontends, tests, lint, tipos y builds.
