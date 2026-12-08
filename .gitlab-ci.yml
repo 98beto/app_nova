@@ -170,6 +170,9 @@ react:test:
   variables:
     # Las rutas de Wayfinder llegan como artefacto; esta imagen no tiene PHP.
     WAYFINDER_COMMAND: "true"
+    # Vitest levanta un servidor de Vite y laravel-vite-plugin lo bloquea si
+    # detecta CI=true; aquí solo se corren pruebas, no se sirven assets.
+    LARAVEL_BYPASS_ENV_CHECK: "1"
   script:
     - pnpm exec vp test run --reporter=default --reporter=junit --outputFile.junit=junit.xml
   artifacts:
