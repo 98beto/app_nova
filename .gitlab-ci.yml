@@ -287,6 +287,12 @@ deploy:vps:
         fi
       done
     - apk add --no-cache --quiet openssh-client
+    # Valores pegados desde Windows: sin \r y con salto de línea final.
+    - |
+      for file in "$SSH_PRIVATE_KEY" "$SSH_KNOWN_HOSTS"; do
+        tr -d '\r' < "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+        if [ -n "$(tail -c 1 "$file")" ]; then echo >> "$file"; fi
+      done
     - chmod 600 "$SSH_PRIVATE_KEY"
     - SSH_OPTIONS="-i $SSH_PRIVATE_KEY -o UserKnownHostsFile=$SSH_KNOWN_HOSTS -o StrictHostKeyChecking=yes -o BatchMode=yes"
   script:
