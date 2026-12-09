@@ -1,0 +1,122 @@
+name: appnova-equipo5
+
+# Producción en la VPS. Los valores salen de .env.vps (secretos, solo en la VPS)
+# y, en despliegues desde GitLab, de release.env (imágenes del registro).
+# Sin release.env se usan las imágenes locales appnova-php/appnova-nginx.
+
+# Build-only settings resolved by Compose, not by shell source/eval.
+x-build-args:
+  VITE_API_URL: ${VITE_API_URL:-http://${SERVER_HOST:-localhost}:${LARAVEL_PORT:-8500}}
+
+x-laravel-environment: &laravel-environment
+  APP_NAME: ${APP_NAME:-AppNova}
+  APP_ENV: production
+  APP_KEY: ${APP_KEY:?Set APP_KEY in .env.vps}
+  APP_DEBUG: "false"
+  APP_URL: ${APP_URL:-http://${SERVER_HOST:-localhost}:${LARAVEL_PORT:-8500}}
+  APP_LOCALE: es
+  APP_FALLBACK_LOCALE: es
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: ${LOG_LEVEL:-warning}
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_PORT: 5432
+  DB_DATABASE: ${DB_DATABASE:-app_nova}
+  DB_USERNAME: ${DB_USERNAME:-app_nova}
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.vps}
+  DB_APPLICATION_ROLE: ${DB_APPLICATION_ROLE:-}
+  SESSION_DRIVER: database
+  SESSION_DOMAIN: ${SESSION_DOMAIN:-null}
+  SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
+  SESSION_SAME_SITE: lax
+  FRONTEND_URLS: ${FRONTEND_URLS:-http://${SERVER_HOST:-localhost}:${VUE_PORT:-3900}}
+  SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-${SERVER_HOST:-localhost}:${VUE_PORT:-3900},${SERVER_HOST:-localhost}:${LARAVEL_PORT:-8500}}
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  MAIL_MAILER: log
+  PAYPAL_ENV: ${PAYPAL_ENV:-sandbox}
+  PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+  PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+  PAYPAL_CURRENCY: ${PAYPAL_CURRENCY:-USD}
+  PAYPAL_DEVELOPER_FEE: ${PAYPAL_DEVELOPER_FEE:-25.00}
+  ADMIN_NAME: ${ADMIN_NAME:?Set ADMIN_NAME in .env.vps}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env.vps}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env.vps}
+  SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+
+services:
+  nginx:
+    image: ${NGINX_IMAGE:-appnova-nginx}:${IMAGE_TAG:-1.0}
+    platform: linux/amd64
+    pull_policy: never
+    restart: unless-stopped
+    ports:
+      - "${VUE_PORT:-3900}:80"
+      - "${LARAVEL_PORT:-8500}:81"
+    volumes:
+      - laravel_storage:/var/www/html/storage:ro
+    depends_on:
+      php:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ && wget -q -O /dev/null http://127.0.0.1:81/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  php:
+    image: ${PHP_IMAGE:-appnova-php}:${IMAGE_TAG:-1.0}
+    platform: linux/amd64
+    pull_policy: never
+    restart: unless-stopped
+    environment: *laravel-environment
+    volumes:
+      - laravel_storage:/var/www/html/storage
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  migrate:
+    image: ${PHP_IMAGE:-appnova-php}:${IMAGE_TAG:-1.0}
+    platform: linux/amd64
+    pull_policy: never
+    restart: "no"
+    environment: *laravel-environment
+    command: ["php", "artisan", "migrate", "--seed", "--force", "--no-interaction"]
+    volumes:
+      - laravel_storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    platform: linux/amd64
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-app_nova}
+      POSTGRES_USER: ${DB_USERNAME:-app_nova}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.vps}
+    ports:
+      # Solo desde la propia VPS; para abrirlo a internet usa DB_BIND_ADDRESS=0.0.0.0.
+      - "${DB_BIND_ADDRESS:-127.0.0.1}:${DB_PORT:-5435}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  laravel_storage:

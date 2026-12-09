@@ -5,7 +5,6 @@
 /.env.vps.example
 /dist-vps/
 /build-vps.py
-/compose.vps.yml
 /deploy-vps.sh
 
 **/__pycache__/
