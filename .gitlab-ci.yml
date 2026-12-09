@@ -1,9 +1,12 @@
-# Integración continua de AppNova: calidad de código y pruebas.
-# Laravel + React (nova_app) y Vue (nova_app_vue). No construye ni despliega.
+# CI/CD de AppNova: calidad de código, pruebas y despliegue en la VPS.
+# Laravel + React (nova_app) y Vue (nova_app_vue). Solo los push a la rama
+# principal construyen las imágenes y actualizan la VPS (ver deploy/README.md).
 
 stages:
   - quality
   - test
+  - build
+  - deploy
 
 # Un solo pipeline por cambio: en merge requests se usa el pipeline del MR y
 # no se repite el de la rama.
@@ -39,6 +42,26 @@ variables:
     - changes:
         - nova_app_vue/**/*
         - .gitlab-ci.yml
+
+# Construcción y despliegue: solo en la rama principal y cuando cambia algo
+# que va dentro de las imágenes o del despliegue. "Run pipeline" siempre aplica.
+.deploy-rules:
+  rules:
+    - if: $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "push"
+      changes:
+        - nova_app/**/*
+        - nova_app_vue/**/*
+        - Dockerfile
+        - .dockerignore
+        - nginx.conf
+        - docker-entrypoint.sh
+        - php-production.ini
+        - compose.vps.yml
+        - deploy/**/*
+        - .gitlab-ci.yml
+    - if: $CI_PIPELINE_SOURCE == "web"
 
 # PHP con Composer. PHP_EXTENSIONS indica las extensiones que se compilan.
 .php:
@@ -192,3 +215,81 @@ vue:test:
     expire_in: 1 week
     reports:
       junit: nova_app_vue/junit.xml
+
+# ---------------------------------------------------------------------------
+# Construcción y despliegue
+# ---------------------------------------------------------------------------
+
+# Imágenes php y nginx del Dockerfile, etiquetadas con el commit y subidas al
+# registro del proyecto. La caché de capas también vive en el registro.
+build:images:
+  extends: .deploy-rules
+  stage: build
+  image: docker:29
+  services:
+    - name: docker:29-dind
+      alias: docker
+  # Solo se construye si pasó todo lo que corrió en este pipeline.
+  needs:
+    - { job: laravel:quality, optional: true }
+    - { job: react:quality, optional: true }
+    - { job: vue:quality, optional: true }
+    - { job: laravel:test, optional: true }
+    - { job: react:test, optional: true }
+    - { job: vue:test, optional: true }
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    APP_NAME: AppNova
+  before_script:
+    - |
+      if [ -z "$VITE_API_URL" ]; then
+        echo "Define la variable VITE_API_URL en Settings > CI/CD > Variables (ver deploy/README.md)."
+        exit 1
+      fi
+    - echo "$CI_REGISTRY_PASSWORD" | docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker context create tls
+    - docker buildx create --use --driver docker-container tls
+  script:
+    - |
+      for target in php nginx; do
+        docker buildx build . \
+          --platform linux/amd64 \
+          --target "$target" \
+          --build-arg "VITE_APP_NAME=$APP_NAME" \
+          --build-arg "VITE_API_URL=$VITE_API_URL" \
+          --cache-from "type=registry,ref=$CI_REGISTRY_IMAGE/cache:$target" \
+          --cache-to "type=registry,ref=$CI_REGISTRY_IMAGE/cache:$target,mode=max" \
+          --tag "$CI_REGISTRY_IMAGE/$target:$CI_COMMIT_SHORT_SHA" \
+          --provenance=false \
+          --push
+      done
+
+# Copia el compose y el script a la VPS por SSH y actualiza los contenedores.
+# Los secretos de la app (.env.vps) viven solo en la VPS, nunca en GitLab.
+deploy:vps:
+  extends: .deploy-rules
+  stage: deploy
+  image: alpine:3.23
+  needs: [build:images]
+  interruptible: false
+  resource_group: production
+  environment:
+    name: production
+  variables:
+    VPS_PORT: "22"
+  before_script:
+    - |
+      for name in SSH_PRIVATE_KEY SSH_KNOWN_HOSTS VPS_HOST VPS_USER VPS_PATH; do
+        if [ -z "$(printenv "$name")" ]; then
+          echo "Falta la variable $name en Settings > CI/CD > Variables (ver deploy/README.md)."
+          exit 1
+        fi
+      done
+    - apk add --no-cache --quiet openssh-client
+    - chmod 600 "$SSH_PRIVATE_KEY"
+    - SSH_OPTIONS="-i $SSH_PRIVATE_KEY -o UserKnownHostsFile=$SSH_KNOWN_HOSTS -o StrictHostKeyChecking=yes -o BatchMode=yes"
+  script:
+    - scp $SSH_OPTIONS -P "$VPS_PORT" compose.vps.yml deploy/vps-update.sh "$VPS_USER@$VPS_HOST:$VPS_PATH/"
+    - printf '%s' "$CI_JOB_TOKEN" | ssh $SSH_OPTIONS -p "$VPS_PORT" "$VPS_USER@$VPS_HOST"
+      "bash '$VPS_PATH/vps-update.sh' '$CI_REGISTRY' '$CI_REGISTRY_IMAGE' '$CI_COMMIT_SHORT_SHA'"
